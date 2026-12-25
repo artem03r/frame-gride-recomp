@@ -1259,12 +1259,13 @@ DC_HOOK_EXIT(pd_parse_pad) {
                 ax = std::clamp(ax + aim.mouse_dx * mscale, -1.0f, 1.0f);
                 ay = std::clamp(ay + aim.mouse_dy * mscale, -1.0f, 1.0f);
             }
+            ax = -ax;  // Frame Gride native x1 look-around is inverted relative to modern right-stick X
             if (g_state.invert_y)
                 ay = -ay;
             look_x = static_cast<std::int16_t>(std::lround(ax * 127.0f));
             look_y = static_cast<std::int16_t>(std::lround(ay * 127.0f));
         } else if (g_state.test_rstick_x != 0.0f) {
-            look_x = static_cast<std::int16_t>(std::lround(g_state.test_rstick_x * 127.0f));
+            look_x = static_cast<std::int16_t>(std::lround(-g_state.test_rstick_x * 127.0f));
         }
         g_state.cached_look_x = look_x;
         g_state.cached_look_y = look_y;
