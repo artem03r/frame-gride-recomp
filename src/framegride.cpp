@@ -919,11 +919,12 @@ const dreamcomp::PortInfo kInfo = [] {
     p.max_aspect = kMaxAspect;
     p.hud.enabled = true;
     p.hud.min_shared = 2;
-    p.hud.overlay_z = 1.0f;
+    p.hud.overlay_z = 0.79f;
     p.hud.polygons = true;
     p.hud.polygon_min_z = 0.75f;
     p.hud.full_width = 600.0f;
     p.hud.backdrop_cover = 0.6f;
+    p.hud.allow_edges = false;
     p.on_start = &on_port_start;
     p.on_vblank = &on_port_vblank;
     p.on_adjust_args = &on_port_adjust_args;
@@ -1147,9 +1148,13 @@ DC_HOOK_ENTRY(net_name_entry_draw) {
 // Both hooks have only 2 callers each (level/opponent select -> Tarot Card transition).
 // Skipping them avoids sampling uninitialized guest VRAM without --framebuffer-writeback.
 DC_HOOK_ENTRY(tarot_fb_backdrop) {
+    // fn_0c0a5d96 returns r0 = 1 when the ripple transition finishes (0 while animating).
+    // Return 1 so Map Select -> Arena never softlocks, with 0 FPS cost and zero stale VRAM.
+    c.r[0] = 1u;
     return true;
 }
 
 DC_HOOK_ENTRY(nj_grab_screen) {
+    c.r[0] = 0u;
     return true;
 }
