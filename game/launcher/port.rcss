@@ -1,0 +1,308 @@
+/* Frame Gride PC Recomp — high-contrast dark steel & amber/gold launcher theme.
+   Linked after dreamcomp.rcss by MenuUi::load() when present in LAUNCHER_DIR.
+   RmlUi RCSS rules: dp units, 0..255 alpha in rgba(), no unsupported CSS3 properties. */
+
+body {
+	color: #eef0f2;
+	background-color: #08090c;
+}
+body.ingame {
+	background-color: transparent;
+}
+
+/* ---- dark base beneath full-bleed cover art -------------------------------------------------- */
+.b0, .b1, .b2, .b3, .b4, .b5, .b6, .b7 {
+	background-color: transparent;
+}
+
+/* ---- full-bleed 16:9 key art (overrides dreamcomp.rcss #art box) ----------------------------- */
+#art {
+	position: absolute;
+	left: 0;
+	right: auto;
+	top: 0;
+	width: 100%;
+	height: 100%;
+}
+
+/* ---- launcher typography & focus states ----------------------------------------------------- */
+#launcher {
+	left: 4%;
+	top: 9%;
+	width: 430dp;
+	padding: 26dp 26dp 22dp 26dp;
+	text-align: left;
+	background-color: rgba(10, 12, 16, 228);
+	border: 2dp rgba(240, 168, 48, 195);
+	border-radius: 8dp;
+}
+#l-title {
+	font-size: 42dp;
+	color: #f7f8fa;
+	letter-spacing: 3dp;
+}
+#l-sub {
+	font-weight: bold;
+	color: #f0a830;
+	letter-spacing: 3dp;
+}
+#lmenu {
+	margin-top: 28dp;
+}
+.litem {
+	width: 100%;
+	height: 54dp;
+	line-height: 54dp;
+	font-size: 27dp;
+	letter-spacing: 2dp;
+	margin: 0 0 8dp 0;
+	padding: 0 18dp;
+	border-radius: 4dp;
+	color: #eef0f2;
+	background-color: rgba(255, 255, 255, 16);
+	border: 1dp rgba(255, 255, 255, 28);
+}
+.litem:hover {
+	color: #ffffff;
+	background-color: rgba(240, 168, 48, 48);
+	border-color: rgba(240, 168, 48, 185);
+}
+.litem:focus {
+	color: #08090c;
+	background-color: rgba(240, 168, 48, 242);
+	border-color: #f0a830;
+	font-weight: bold;
+}
+#l-disc {
+	margin-top: 18dp;
+	padding: 8dp 12dp;
+	border-radius: 4dp;
+	background-color: rgba(10, 12, 16, 220);
+	color: #e2e5ea;
+}
+#l-disc.ok {
+	color: #ffd07a;
+}
+#l-disc.bad {
+	color: #ff6e5a;
+}
+#l-change {
+	left: 4%;
+	top: 86%;
+	width: auto;
+	padding: 6dp 14dp;
+	border-radius: 4dp;
+	text-align: left;
+	background-color: rgba(10, 12, 16, 220);
+	color: #eef0f2;
+}
+#l-change:hover, #l-change:focus {
+	color: #ffd07a;
+	background-color: rgba(10, 12, 16, 240);
+}
+#version {
+	padding: 3dp 8dp;
+	border-radius: 4dp;
+	background-color: rgba(10, 12, 16, 220);
+	color: #d8dde4;
+}
+#l-hints {
+	padding: 3dp 10dp;
+	border-radius: 4dp;
+	background-color: rgba(10, 12, 16, 220);
+	color: #d8dde4;
+}
+
+/* ---- settings panel (pre-game & in-game overlay) -------------------------------------------- */
+#panel {
+	background-color: rgba(11, 13, 17, 246);
+	border: 1dp #3a2e1a;
+}
+body.ingame #panel {
+	background-color: rgba(11, 13, 17, 232);
+}
+#ptabs {
+	border-bottom: 1dp #2c2519;
+}
+#pdesc {
+	border-left: 1dp #2c2519;
+}
+#pfoot {
+	border-top: 1dp #2c2519;
+}
+.ptab {
+	color: #9aa2ae;
+}
+.ptab:hover {
+	color: #eef0f2;
+}
+.ptab.active {
+	color: #ffffff;
+	border-bottom-color: #f0a830;
+}
+.ptab:focus {
+	color: #ffffff;
+	background-color: rgba(240, 168, 48, 36);
+}
+.pclose:hover, .pclose:focus {
+	background-color: rgba(240, 168, 48, 48);
+	color: #ffffff;
+}
+.pquit {
+	color: #ff9c8e;
+	border: 2dp #4d221c;
+}
+.pquit:hover {
+	background-color: rgba(255, 92, 68, 36);
+}
+.pquit:focus {
+	border-color: #ff5c44;
+	background-color: rgba(255, 92, 68, 64);
+	color: #ffffff;
+}
+
+.prow:focus, .prow.focusable:focus {
+	background-color: rgba(240, 168, 48, 32);
+	border-left-color: #f0a830;
+}
+.prow.pending .plabel,
+.orow.pending .oname,
+#pending,
+#pdesc-note {
+	color: #ffd07a;
+}
+.prow.pending .pend,
+.orow.pending .pend {
+	background-color: #ffd07a;
+}
+.prow:focus .chev {
+	color: #ffd07a;
+}
+.pad-player {
+	background-color: #1c1810;
+	color: #f0a830;
+}
+.badge {
+	background-color: #181b21;
+	color: #c6ccd4;
+}
+
+.switch {
+	background-color: #20242c;
+}
+.switch.on {
+	background-color: #f0a830;
+}
+.switch.on .knob {
+	background-color: #08090c;
+}
+.track {
+	background-color: #20242c;
+}
+.fill {
+	background-color: #f0a830;
+}
+.inline-button {
+	background-color: #1a1e26;
+}
+.prow:focus .inline-button {
+	background-color: #f0a830;
+	color: #08090c;
+}
+.mini:focus {
+	background-color: rgba(240, 168, 48, 36);
+	color: #ffd07a;
+}
+
+.button {
+	border-color: #3a3020;
+}
+.button:focus {
+	border-color: #f0a830;
+	background-color: rgba(240, 168, 48, 38);
+	color: #ffffff;
+}
+.button.attention {
+	border-color: #ffd07a;
+	color: #ffd07a;
+}
+.button.secondary {
+	border-color: rgba(240, 168, 48, 200);
+	background-color: rgba(240, 168, 48, 18);
+	color: #ffd07a;
+}
+.button.secondary:hover, .button.secondary:focus {
+	border-color: #ffd07a;
+	background-color: rgba(240, 168, 48, 72);
+	color: #08090c;
+}
+.button.danger {
+	border-color: #4d221c;
+	color: #ff9c8e;
+}
+.button.danger:focus {
+	border-color: #ff5c44;
+	background-color: rgba(255, 92, 68, 56);
+	color: #ffffff;
+}
+
+/* ---- option radio rows & controls ----------------------------------------------------------- */
+.opt.sel {
+	color: #ffffff;
+	border-bottom-color: #f0a830;
+}
+.opt:focus {
+	color: #ffffff;
+	border-bottom-color: #ffd07a;
+}
+.opt.sel:focus {
+	border-bottom-color: #ffd07a;
+}
+.ctitle.rec {
+	color: #ffd07a;
+}
+.cslot:focus {
+	border-color: #f0a830;
+	background-color: rgba(240, 168, 48, 32);
+	color: #ffffff;
+}
+.cslot.rec {
+	border-color: #ffd07a;
+}
+.brec {
+	background-color: #f0a830;
+}
+.ctrash {
+	border: 1dp rgba(255, 92, 68, 200);
+	background-color: rgba(255, 92, 68, 18);
+}
+.ctrash:hover, .ctrash:focus {
+	border-color: #ff5c44;
+	background-color: rgba(255, 92, 68, 76);
+	color: #ffffff;
+}
+.ctoggle {
+	border: 2dp #f0a830;
+}
+.ctoggle .tg.on {
+	background-color: #f0a830;
+	color: #08090c;
+}
+.ctoggle:hover {
+	background-color: rgba(240, 168, 48, 44);
+}
+.ctoggle:focus {
+	border-color: #ffd07a;
+}
+
+/* ---- modals & scrollbars -------------------------------------------------------------------- */
+#modal {
+	background-color: rgba(11, 13, 17, 248);
+	border: 1dp #3a2e1a;
+}
+.mtitle {
+	color: #f0a830;
+}
+scrollbarvertical sliderbar {
+	background-color: #3a2e1a;
+}

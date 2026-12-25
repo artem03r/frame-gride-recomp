@@ -1,0 +1,220 @@
+{
+  "$schema": "https://raw.githubusercontent.com/elripalda/RecompLauncher/main/docs/recomplauncher.schema.json",
+  "format": 1,
+  "name": "Frame Gride: Recompiled",
+  "repo": "artem03r/frame-gride-recomp",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Frame Gride (Japan) disc image (.cue, .gdi, or .chd)",
+      "help": "Supply your own Japan Redump disc image (product code T34201M, V4.000).",
+      "role": "game",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": ["cue", "gdi", "chd"]
+        }
+      ],
+      "check": {
+        "ids": ["T34201M"]
+      }
+    }
+  ],
+  "start": {
+    "program": ["frame-gride-recomp.exe"],
+    "args": [
+      "--disc",
+      "{input:game}",
+      "--window",
+      "--no-launcher",
+      "--settings",
+      "{data}/settings.ini"
+    ]
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [
+        {
+          "path": "{data}/settings.ini"
+        }
+      ],
+      "game_path": "disc",
+      "new": {
+        "scale": "2",
+        "aspect": "expanded",
+        "fullscreen": "false",
+        "fps": "60",
+        "hud_layout": "edges",
+        "language": "en",
+        "twin_stick_camera": "true",
+        "camera_zoom": "default",
+        "volume": "100"
+      }
+    }
+  ],
+  "folders": {
+    "saves": [
+      {
+        "path": "{data}"
+      }
+    ],
+    "mods": [
+      {
+        "path": "{data}/mods"
+      }
+    ],
+    "textures": [
+      {
+        "path": "{data}/textures"
+      }
+    ]
+  },
+  "saves": [
+    "{data}/vmu_a1.bin",
+    "{data}/settings.ini"
+  ],
+  "settings": [
+    {
+      "id": "scale",
+      "label": "Internal Resolution",
+      "help": "Rendering resolution multiplier (1x = native 640x480, 2x = 1280x960, 4x = 2560x1920, 8x = 5120x3840). Takes effect on next start.",
+      "group": "Graphics",
+      "choices": [
+        { "label": "1x (480p)", "set": { "scale": "1" } },
+        { "label": "2x (960p)", "set": { "scale": "2" } },
+        { "label": "3x (1440p)", "set": { "scale": "3" } },
+        { "label": "4x (1920p)", "set": { "scale": "4" } },
+        { "label": "6x (2880p)", "set": { "scale": "6" } },
+        { "label": "8x (3840p)", "set": { "scale": "8" } }
+      ],
+      "defaults": { "scale": "2" }
+    },
+    {
+      "id": "aspect",
+      "label": "Aspect Ratio",
+      "help": "Original preserves 4:3 framing; Expanded widens the 3D viewport and horizontal frustum cull to match the window shape (Hor+).",
+      "group": "Graphics",
+      "choices": [
+        { "label": "Expanded", "set": { "aspect": "expanded" } },
+        { "label": "Original (4:3)", "set": { "aspect": "original" } }
+      ],
+      "defaults": { "aspect": "expanded" }
+    },
+    {
+      "id": "hud_layout",
+      "label": "HUD Layout",
+      "help": "Edges pins the HUD cleanly to widescreen corners. Center keeps HUD inside the 4:3 safe area.",
+      "group": "Graphics",
+      "choices": [
+        { "label": "Edges", "set": { "hud_layout": "edges" } },
+        { "label": "Center (4:3)", "set": { "hud_layout": "center" } }
+      ],
+      "defaults": { "hud_layout": "edges" }
+    },
+    {
+      "id": "fullscreen",
+      "label": "Window Mode",
+      "help": "Start in a resizable window or borderless fullscreen.",
+      "group": "Graphics",
+      "choices": [
+        { "label": "Windowed", "set": { "fullscreen": "false" } },
+        { "label": "Fullscreen", "set": { "fullscreen": "true" } }
+      ],
+      "defaults": { "fullscreen": "false" }
+    },
+    {
+      "id": "fps",
+      "label": "Frame Rate",
+      "help": "60 FPS runs native guest pacing without forced interpolation. Auto/120 blend extra frames for smoother motion. Takes effect on next start.",
+      "group": "Performance",
+      "choices": [
+        { "label": "60 FPS", "set": { "fps": "60" } },
+        { "label": "Auto", "set": { "fps": "auto" } },
+        { "label": "120 FPS", "set": { "fps": "120" } }
+      ],
+      "defaults": { "fps": "60" }
+    },
+    {
+      "id": "volume",
+      "label": "Master Volume",
+      "help": "Overall audio output level (0-100%).",
+      "group": "Sound",
+      "slider": {
+        "key": "volume",
+        "min": 0,
+        "max": 100,
+        "step": 5,
+        "format": "%d"
+      },
+      "defaults": { "volume": "100" }
+    },
+    {
+      "id": "language",
+      "label": "Language",
+      "help": "Toggle between English and original Japanese text (pending Phase 00 RE verification).",
+      "group": "General",
+      "choices": [
+        { "label": "English", "set": { "language": "en" } },
+        { "label": "Japanese (Original)", "set": { "language": "jp" } }
+      ],
+      "defaults": { "language": "en" }
+    },
+    {
+      "id": "twin_stick_camera",
+      "label": "Twin-Stick / Mouse Camera",
+      "help": "Right Stick or Mouse X/Y orbits the third-person camera during active gameplay. Classic keeps original Dreamcast camera behavior.",
+      "group": "Controls",
+      "choices": [
+        { "label": "Twin-Stick / Mouse", "set": { "twin_stick_camera": "true" } },
+        { "label": "Classic", "set": { "twin_stick_camera": "false" } }
+      ],
+      "defaults": { "twin_stick_camera": "true" }
+    },
+    {
+      "id": "camera_zoom",
+      "label": "Camera Zoom",
+      "help": "Third-person camera distance preset (Close, Default, Far, Wide).",
+      "group": "General",
+      "choices": [
+        { "label": "Close (0.72x)", "set": { "camera_zoom": "close" } },
+        { "label": "Default (1.00x)", "set": { "camera_zoom": "default" } },
+        { "label": "Far (1.32x)", "set": { "camera_zoom": "far" } },
+        { "label": "Wide (1.65x)", "set": { "camera_zoom": "wide" } }
+      ],
+      "defaults": { "camera_zoom": "default" }
+    }
+  ],
+  "actions": [
+    {
+      "id": "open_mods",
+      "label": "Open Mods Folder",
+      "help": "Open the directory where mod packages are loaded from.",
+      "open": "mods"
+    },
+    {
+      "id": "open_textures",
+      "label": "Open Textures Folder",
+      "help": "Open the directory for custom replacement texture packs.",
+      "open": "textures"
+    },
+    {
+      "id": "open_saves",
+      "label": "Open Saves & Settings Folder",
+      "help": "Open the directory containing VMU saves and settings.ini.",
+      "open": "saves"
+    }
+  ],
+  "looks": {
+    "graphics": "vulkan"
+  },
+  "system": {
+    "windows": {
+      "version": "10",
+      "graphics": {
+        "vulkan": "1.3"
+      }
+    }
+  }
+}

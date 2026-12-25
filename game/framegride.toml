@@ -1,0 +1,61 @@
+# Frame Gride (Japan), T34201M V4.000 -- dreamcomp game config.
+# Format: dreamcomp/engine/docs/game-config.md. Measured from owner's disc; never commit disc data.
+
+[game]
+id = "framegride"
+title = "Frame Gride"
+region = "JPN"
+product = "T34201M"
+
+[disc]
+sha1_1st_read = "87b7caac2ce31959d173bc657c32c332a01ff93f"   # 1,768,580 bytes (JPN V4.000)
+
+[binary]
+path = "extracted/fs/1ST_READ.BIN"   # written by dreamcomp/tools/dc.py setup, git-ignored
+load_address = 0x8C010000
+link_address = 0x0C010000
+entry = 0x8C010000
+
+# Katana Shinobi Ver 1.42 exception/interrupt vector stubs copied to VBR+0x100/0x400/0x600
+# by 0x8C0FB236..0x8C0FB320 (verified SH-4 code, NOT data tables; see docs/re-phase00.md).
+[[relocations]]  # VBR+0x100 reset/exception stub (saves r0 in its own literal slot, reads EXPEVT)
+source = 0x0C120F8C
+size = 0x34
+dest = 0x8C000100
+no_fold = true
+
+[[relocations]]  # VBR+0x400 TLB/cache stub (identical copy of 0x0C120F8C)
+source = 0x0C120F8C
+size = 0x34
+dest = 0x8C000400
+no_fold = true
+
+[[relocations]]  # VBR+0x600 interrupt entry stub (reads INTEVT -> 0x8C1212C8, jumps to 0x8C120FF4)
+source = 0x0C120FC0
+size = 0x34
+dest = 0x8C000600
+no_fold = true
+
+[functions]
+# Stub jump target reachable only from relocated VBR copies + default IRQ handler
+# installed across the VBR vector table by 0x8C0FB342 + 9 Kamui dispatch prologues
+# from static function-table sweep (docs/re-phase02-map.md).
+extra = [
+  0x0C120FF4,   # common exception/IRQ register-save entry (jumped to by VBR+0x100/0x400/0x600)
+  0x0C1212D4,   # default IRQ vector handler (stored at VBR+0x200.. by 0x8C0FB342 & 0x8C0FB158)
+  # Kamui render dispatch prologues (docs/re-phase02-map.md #2)
+  0x0C146D0C, 0x0C147590, 0x0C14D924, 0x0C14DFA0,
+  0x0C14E2A0, 0x0C14E580, 0x0C14E820, 0x0C14F0A0, 0x0C14F320,
+]
+
+# Phase 02k final hooks (all verified entries in gen/framegride.functions.json)
+[hooks]
+"0x8C0D4C0C" = "dp2_launch@entry"          # sg_dpldr.bin loader (offline fail-out; caller 0x8C08FBA2)
+"0x8C17055E" = "modem_init_wrap@entry"     # G2 modem init wrapper -> r0=0 (docs/re-phase02f-modem-cam.md)
+"0x8C16A6BC" = "modem_hw_reset@entry"      # G2 modem HW reset / 495k poll spin -> r0=0
+"0x8C17061C" = "modem_reg_rmw@entry"       # G2 modem 0xA0600480 RMW -> no-op
+"0x8C0DE20E" = "vsync_idle_cb@entry"       # syChain VSYNC callback (increments 0x8C1AAAB8)
+"0x8C0EDCA4" = "nj_set_aspect"             # Hor+ widescreen: caches orig ax/ay, scales 0x8C586290
+"0x8C0EDCBC" = "nj_set_screen"             # Camera zoom: caches orig dist, scales 0x8C58625C
+"0x8C0EA68C" = "nj_set_camera@entry"       # Twin-Stick/Mouse orbit on g_cameras[0] (0x8C223418)
+"0x8C01EA74" = "cam_update@entry"          # Arena camera updater (tags active Arena vblank)
