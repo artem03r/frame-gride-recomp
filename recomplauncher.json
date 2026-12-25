@@ -163,12 +163,12 @@
     },
     {
       "id": "twin_stick_camera",
-      "label": "Twin-Stick / Mouse Camera",
-      "help": "Right Stick or Mouse X/Y orbits the third-person camera during active gameplay. Classic keeps original Dreamcast camera behavior.",
+      "label": "Controls (Modern Twin-Stick / Classic)",
+      "help": "Modern Twin-Stick maps Left Stick + D-Pad to movement/menus and Right Stick + Mouse to native look-around / quick-look (respecting Invert Y). Classic restores stock Dreamcast controller layout.",
       "group": "Controls",
       "choices": [
-        { "label": "Twin-Stick / Mouse", "set": { "twin_stick_camera": "true" } },
-        { "label": "Classic", "set": { "twin_stick_camera": "false" } }
+        { "label": "Modern Twin-Stick", "set": { "twin_stick_camera": "true" } },
+        { "label": "Classic (Dreamcast)", "set": { "twin_stick_camera": "false" } }
       ],
       "defaults": { "twin_stick_camera": "true" }
     },

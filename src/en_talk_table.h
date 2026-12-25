@@ -12,7 +12,7 @@ struct EnTalkEntry {
     const char* text;
 };
 
-inline constexpr const char* kEnTalkStamp = "388:5b82a3c92f146776:pk1";
+inline constexpr const char* kEnTalkStamp = "388:52685cc4a4b3ae01:pk2";
 inline constexpr EnTalkEntry kEnTalkTable[] = {
     {"ARM_H_INFO_00", "Fiend-winged arms with\noverwhelming strike force."},
     {"ARM_H_INFO_01", "Brings out steady heavy\nperformance in combat."},
@@ -178,7 +178,7 @@ inline constexpr EnTalkEntry kEnTalkTable[] = {
     {"KNIGHT_CARD_00", "Knight of the Axe\nOtrant\n1st Heavy Order Cmdr\nEx-bandit who stops at\nnothing to claim victory."},
     {"KNIGHT_CARD_01", "Knight of the Shield\nUdolpho\n2nd Heavy Order Cmdr\nGifted young knight who\nfights for true justice."},
     {"KNIGHT_CARD_02", "Knight of Midnight\nLudral\n1st Armor Order Cmdr\nBold, fearless warrior\nraised on the open plains."},
-    {"KNIGHT_CARD_03", "Knight of Dawn\nGordova\n2nd Armor Order Cmdr\nElder Margrave loyalist\nof noble knightly blood."},
+    {"KNIGHT_CARD_03", "Knight of Dawn\nGordova\n2nd Armor Order Cmdr\nElder Margrave loyalist\nof noble knights."},
     {"KNIGHT_CARD_04", "Knight of Dusk\nRacine\n3rd Armor Order Cmdr\nCalm, composed former\nnoble of the Archdiocese."},
     {"KNIGHT_CARD_05", "Knight of Roses\nLucilius\n2nd Mech Order Cmdr\nFair-faced gentleman of\ncold and ruthless nature."},
     {"KNIGHT_CARD_06", "Knight of the Sword\nValentine\n1st Mech Order Cmdr\nTrue heir of the Margrave\nwho bears the new empire."},

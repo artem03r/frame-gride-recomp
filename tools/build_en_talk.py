@@ -115,28 +115,23 @@ def encode_english_body(
     space_px: int = 6,
 ) -> bytes:
     # Verified in fn_0c0955cc (0x8C09566A..0x8C09571E):
-    #   0xF0 0xFC <px> sets fr14 = <px>.
-    #   0xF0 0xF9 <px> pulls cursor X left by <px> (zero loader size cap).
-    #   0xF0 0xF8 <px> advances X by <px> for spaces.
-    out = bytearray(prefix_ctrls)
-    has_fc = len(prefix_ctrls) >= 2 and prefix_ctrls[0] == 0xF0 and prefix_ctrls[1] == 0xFC
-    if not has_fc:
-        out.extend((0xF0, 0xFC, font_px & 0xFF))
+    #   Always emit our own 0xF0 0xFC <font_px> + proportional 0xF0 0xF9 kerning!
+    #   (Original KNIGHT_CARD_* entries carried 0xF0 0xFC 22/20, and situmon* carried
+    #    alternating 0xF0 0xF8 0/12 indent prefixes that staggered choices.)
+    out = bytearray()
+    out.extend((0xF0, 0xFC, font_px & 0xFF))
     for ch in wrap_english_text(text, max_chars=max_chars):
         if ch == "\n":
             out.extend((0xF0, 0xFE))
         elif ch == " ":
             out.extend((0xF0, 0xF8, space_px & 0xFF))
         elif ch in CHAR_TO_TUPLE:
-            if not has_fc:
-                pre, post = proportional_kerns(ch, font_px, track_px=1)
-                if pre > 0:
-                    out.extend((0xF0, 0xF9, pre & 0xFF))
-                out.extend(CHAR_TO_TUPLE[ch])
-                if post > 0:
-                    out.extend((0xF0, 0xF9, post & 0xFF))
-            else:
-                out.extend(CHAR_TO_TUPLE[ch])
+            pre, post = proportional_kerns(ch, font_px, track_px=1)
+            if pre > 0:
+                out.extend((0xF0, 0xF9, pre & 0xFF))
+            out.extend(CHAR_TO_TUPLE[ch])
+            if post > 0:
+                out.extend((0xF0, 0xF9, post & 0xFF))
         else:
             out.extend((0xF0, 0xF8, space_px & 0xFF))
     out.append(0xFF)

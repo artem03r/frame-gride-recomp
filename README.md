@@ -24,7 +24,7 @@ Native Windows x64 static recompilation of **Frame Gride** (Sega Dreamcast, Japa
 - **Hor+ Widescreen:** True `16:9` and `21:9` (`3440:1440`) viewport expansion via `_nj_screen_.ax` (`0x8C586290`). Original `4:3` framing remains available.
 - **High Internal Resolution:** `1x` (480p) up to `8x` (3840p) internal resolution scaling on Vulkan with a clamped 128M OIT node pool.
 - **Camera Zoom Presets:** `Close`, `Default`, `Far`, and `Wide` via `_nj_screen_.dist` (`0x8C58625C`).
-- **Controls:** Classic Dreamcast controller layout plus Twin-Stick / Mouse camera options (`vertical_camera`, `invert_y`, `camera_zoom`).
+- **Controls:** **Modern Twin-Stick** default (`Left Stick + D-Pad` = Move & Menus, `Right Stick + Mouse` = Native Quick-Look / Look-Around respecting `Invert Y`), **WASD + Mouse** preset (`WASD` = Move, `Mouse` = Native Look, `Q/E` = `L/R`, `Space` = `A`, `LShift` = `B`, `LMB/RMB` = `X/Y`), plus **Classic (Dreamcast)** toggle.
 - **Offline Modem Fail-Out:** DreamPassport (`sg_dpldr.bin`) and G2 modem hardware registers (`0xA0600468..0xA0600480`) are cleanly bypassed so selecting `NET GAME` never hangs or crashes.
 - **Built-in Language Toggle & Mod Support:** Supports `English` and `Japanese (Original)` modes, plus drop-in `{data}/mods/` file overrides and `{data}/textures/` PNG texture packs.
 

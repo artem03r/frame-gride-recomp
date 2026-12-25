@@ -152,7 +152,7 @@ EN_ENTRIES: dict[str, str] = {
         "Gordova\n"
         "2nd Armor Order Cmdr\n"
         "Elder Margrave loyalist\n"
-        "of noble knightly blood."
+        "of noble knights."
     ),
     "KNIGHT_CARD_04": (
         "Knight of Dusk\n"

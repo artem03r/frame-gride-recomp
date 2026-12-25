@@ -57,7 +57,7 @@ def main() -> int:
         "    const char* text;",
         "};",
         "",
-        f'inline constexpr const char* kEnTalkStamp = "{len(items)}:{digest}:pk1";',
+        f'inline constexpr const char* kEnTalkStamp = "{len(items)}:{digest}:pk2";',
         "inline constexpr EnTalkEntry kEnTalkTable[] = {",
     ]
     for k, v in items:

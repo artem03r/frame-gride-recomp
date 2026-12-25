@@ -89,6 +89,12 @@ struct PortState {
     std::uint32_t last_cam_pr = 0u;
     std::uint32_t last_ne_vb = 0xFFFFFFFFu;
     std::uint32_t last_net_ne_vb = 0xFFFFFFFFu;
+    std::uint32_t last_arena_vb = 0xFFFFFFFFu;
+    std::uint32_t prev_p1_on = 0u;
+    bool has_prev_p1_on = false;
+    std::uint32_t cached_aim_vb = 0xFFFFFFFFu;
+    std::int16_t cached_look_x = 0;
+    std::int16_t cached_look_y = 0;
 
     bool has_saved_cam = false;
     std::uint32_t saved_cam_ptr = 0u;
@@ -339,6 +345,7 @@ void apply_en_ram_strings(dream::Memory& m) {
         // Squire No.
         {0x8C0CE410u, 16u, "Squire No."},
         // VMU Save / Load prompts & status (0x8C0CC120..0x8C0CDF47)
+        {0x8C0CC104u, 16u, "Memory Card"},
         {0x8C0CC120u, 44u, "Overwrite this save file?"},
         {0x8C0CC14Cu, 32u, "Create a new save file?"},
         {0x8C0CC16Cu, 25u, "File saved."},
@@ -366,6 +373,11 @@ void apply_en_ram_strings(dream::Memory& m) {
         {0x8C0CDF0Cu, 12u, "Frame:"},
         {0x8C0CDF18u, 24u, "Record: 1P      /"},
         {0x8C0CDF30u, 24u, "        VS      /"},
+        // Dynamic date/unit symbols (docs/re-playtest-fixes.md #2): "12月25日" -> "12 / 25"
+        {0x8C0C7520u,  4u, "/"},
+        {0x8C0C7524u,  4u, ""},
+        {0x8C0C37F8u,  4u, "%"},
+        {0x8C0CE404u, 12u, "Part No."},
     };
     for (const auto& p : kPatches)
         patch_cstr(m, p.addr, p.slot, p.text);
@@ -633,17 +645,16 @@ void proportional_kerns(char ch, int font_px, int track_px, int& pre, int& post)
 }
 
 std::vector<std::uint8_t> encode_en_body(const std::string& text,
-                                         const std::uint8_t* prefix, std::size_t prefix_len,
+                                         const std::uint8_t* /*prefix*/, std::size_t /*prefix_len*/,
                                          std::size_t max_chars, std::uint8_t font_px,
                                          std::uint8_t space_px) {
+    // Always emit our own 0xF0 0xFC <font_px> + proportional 0xF0 0xF9 kerning!
+    // (Original KNIGHT_CARD_* entries carried 0xF0 0xFC 22/20, and situmon* carried
+    //  alternating 0xF0 0xF8 0/12 indent prefixes that staggered choices.)
     std::vector<std::uint8_t> out;
-    out.insert(out.end(), prefix, prefix + prefix_len);
-    const bool has_fc = (prefix_len >= 2 && prefix[0] == 0xF0u && prefix[1] == 0xFCu);
-    if (!has_fc) {
-        out.push_back(0xF0u);
-        out.push_back(0xFCu);
-        out.push_back(font_px);
-    }
+    out.push_back(0xF0u);
+    out.push_back(0xFCu);
+    out.push_back(font_px);
     const std::string wrapped = wrap_en_text(text, max_chars);
     for (char ch : wrapped) {
         if (ch == '\n') {
@@ -656,26 +667,20 @@ std::vector<std::uint8_t> encode_en_body(const std::string& text,
         } else {
             std::uint8_t pg = 0, col = 0, row = 0;
             if (encode_en_char(ch, pg, col, row)) {
-                if (!has_fc) {
-                    int pre = 0, post = 0;
-                    proportional_kerns(ch, static_cast<int>(font_px), 1, pre, post);
-                    if (pre > 0) {
-                        out.push_back(0xF0u);
-                        out.push_back(0xF9u);
-                        out.push_back(static_cast<std::uint8_t>(pre));
-                    }
-                    out.push_back(pg);
-                    out.push_back(col);
-                    out.push_back(row);
-                    if (post > 0) {
-                        out.push_back(0xF0u);
-                        out.push_back(0xF9u);
-                        out.push_back(static_cast<std::uint8_t>(post));
-                    }
-                } else {
-                    out.push_back(pg);
-                    out.push_back(col);
-                    out.push_back(row);
+                int pre = 0, post = 0;
+                proportional_kerns(ch, static_cast<int>(font_px), 1, pre, post);
+                if (pre > 0) {
+                    out.push_back(0xF0u);
+                    out.push_back(0xF9u);
+                    out.push_back(static_cast<std::uint8_t>(pre));
+                }
+                out.push_back(pg);
+                out.push_back(col);
+                out.push_back(row);
+                if (post > 0) {
+                    out.push_back(0xF0u);
+                    out.push_back(0xF9u);
+                    out.push_back(static_cast<std::uint8_t>(post));
                 }
             } else {
                 out.push_back(0xF0u);
@@ -866,6 +871,36 @@ void on_port_adjust_args(std::vector<std::string>& args, dreamcomp::Settings& se
     args.push_back(cache_root.string());
 }
 
+dream::render::DeviceBindings fg_wasd_mouse_preset() {
+    using dream::render::BindSource;
+    using dream::render::Binding;
+    using dream::render::PadControl;
+
+    dream::render::DeviceBindings d;
+    auto key = [](const char* name) { return Binding{BindSource::Key, name, 1}; };
+    auto mouse = [](const char* name) { return Binding{BindSource::MouseButton, name, 1}; };
+
+    // WASD (and Arrows on slot 1) drive guest D-Pad (Move & menus).
+    // Mouse drives native look via pd_unpack when twin_stick_camera = true.
+    d[PadControl::Up] = key("W");
+    d.slot(PadControl::Up, 1) = key("Up");
+    d[PadControl::Down] = key("S");
+    d.slot(PadControl::Down, 1) = key("Down");
+    d[PadControl::Left] = key("A");
+    d.slot(PadControl::Left, 1) = key("Left");
+    d[PadControl::Right] = key("D");
+    d.slot(PadControl::Right, 1) = key("Right");
+
+    d[PadControl::A] = key("Space");
+    d[PadControl::B] = key("Left Shift");
+    d[PadControl::X] = mouse("left");
+    d[PadControl::Y] = mouse("right");
+    d[PadControl::LeftTrigger] = key("Q");
+    d[PadControl::RightTrigger] = key("E");
+    d[PadControl::Start] = key("Return");
+    return d;
+}
+
 const dreamcomp::PortInfo kInfo = [] {
     dreamcomp::PortInfo p;
     p.id = "framegride";
@@ -878,6 +913,7 @@ const dreamcomp::PortInfo kInfo = [] {
     p.camera_zoom = true;
     p.language_option = true;
     p.default_fps = "60";
+    p.wasd_mouse_preset = &fg_wasd_mouse_preset;
     p.widescreen = &apply_widescreen;
     p.widescreen_anamorphic = true;
     p.max_aspect = kMaxAspect;
@@ -986,10 +1022,8 @@ DC_HOOK_ENTRY(cam_update) {
     return false;
 }
 
-// --- Twin-Stick + Mouse orbit: njSetCamera(NJS_CAMERA*) @ 0x8C0EA68C (ENTRY ONLY) ---
-// Keeps orbited NJS_CAMERA in 0x8C223418 through the entire render/cull pass.
-// Unconditionally restored in on_port_vblank(). Never orbits 2P cam (0x8C223458),
-// menus, corridor, hangar, or cutscenes.
+// --- njSetCamera(NJS_CAMERA*) @ 0x8C0EA68C (ENTRY ONLY) ---
+// Synthetic free-orbit removed per playtest overhaul; only tags active Arena vblanks.
 DC_HOOK_ENTRY(nj_set_camera) {
     const std::uint32_t cam = c.r[4];
     const std::uint32_t pr = c.pr;
@@ -997,106 +1031,92 @@ DC_HOOK_ENTRY(nj_set_camera) {
     const std::uint32_t pr_lo  = pr & 0x1FFFFFFFu;
     g_state.last_cam_pr = pr;
 
-    if (g_state.cam_trace) {
-        static std::uint32_t s_seen_cam_prs[16] = {};
-        static std::uint32_t s_seen_n = 0;
-        const std::uint32_t sig = (pr_lo & 0x00FFFFFFu) ^ (cam_lo << 1);
-        bool seen = false;
-        for (std::uint32_t i = 0; i < s_seen_n; ++i) {
-            if (s_seen_cam_prs[i] == sig) { seen = true; break; }
+    if (cam_lo == (kMainCamAddr & 0x1FFFFFFFu) &&
+        (pr_lo == kCallerArenaInit || pr_lo == kCallerArenaUpdate ||
+         pr_lo == kCallerArenaRender || pr_lo == kCallerArenaRender2)) {
+        g_state.last_arena_vb = g_state.vblank_counter;
+    }
+    return false;
+}
+
+// --- Modern Twin-Stick controller swap on pd_unpack (0x8C0DB7F8 @exit) ---
+// Pure 1:1 channel swap on P1 PDS_PERIPHERAL @ 0x8C5853F0:
+//   Left Stick / D-Pad -> guest D-Pad (Move & menus; +0x08 on, +0x0C off, +0x10 press, +0x14 release).
+//   Right Stick / Mouse -> guest native x1/y1 (+0x1C/+0x1E, +/-127, respecting invert_y).
+// Classic mode (twin_stick_camera = false) leaves input completely untouched.
+DC_HOOK_ENTRY(pd_unpack) {
+    return false;
+}
+
+DC_HOOK_EXIT(pd_unpack) {
+    if (!g_state.twin_stick_camera)
+        return;
+
+    constexpr std::uint32_t kP1PadAddr = 0x8C5853F0u;
+    constexpr std::uint32_t kBitUp     = 0x00000010u;
+    constexpr std::uint32_t kBitDown   = 0x00000020u;
+    constexpr std::uint32_t kBitLeft   = 0x00000040u;
+    constexpr std::uint32_t kBitRight  = 0x00000080u;
+
+    // Check dynamic polarity (0x8C585930 == 0 => active-high: 1 = pressed)
+    const bool active_high = (m.read32(0x8C585930u) == 0u);
+    const std::uint32_t orig_on = m.read32(kP1PadAddr + 0x08u);
+    const std::int16_t lx = static_cast<std::int16_t>(m.read16(kP1PadAddr + 0x1Cu));
+    const std::int16_t ly = static_cast<std::int16_t>(m.read16(kP1PadAddr + 0x1Eu));
+
+    // Left Stick -> D-Pad bits (OR with physical D-Pad so both work seamlessly)
+    std::uint32_t dpad_bits = 0u;
+    constexpr std::int16_t kDz = 48;
+    if (ly <= -kDz) dpad_bits |= kBitUp;
+    if (ly >=  kDz) dpad_bits |= kBitDown;
+    if (lx <= -kDz) dpad_bits |= kBitLeft;
+    if (lx >=  kDz) dpad_bits |= kBitRight;
+
+    const std::uint32_t new_on = active_high ? (orig_on | dpad_bits) : (orig_on & ~dpad_bits);
+
+    // Cache consume_aim() once per vblank so multiple pd_unpack calls in the same vblank
+    // still get consistent swapped D-Pad + Right Stick/Mouse look values.
+    if (g_state.cached_aim_vb != g_state.vblank_counter) {
+        g_state.cached_aim_vb = g_state.vblank_counter;
+        std::int16_t look_x = 0;
+        std::int16_t look_y = 0;
+        auto& hc = dream::host::host_controls();
+        if (hc.consume_aim) {
+            const dream::host::AimInput aim = hc.consume_aim();
+            const float sens_norm =
+                static_cast<float>(std::clamp(aim.mouse_sensitivity, 1, 100)) / 100.0f;
+            float ax = std::clamp(aim.rstick_x, -1.0f, 1.0f);
+            float ay = std::clamp(aim.rstick_y, -1.0f, 1.0f);
+            if (aim.mouse_aim_active) {
+                const float mscale = 0.04f + sens_norm * 0.14f;
+                ax = std::clamp(ax + aim.mouse_dx * mscale, -1.0f, 1.0f);
+                ay = std::clamp(ay + aim.mouse_dy * mscale, -1.0f, 1.0f);
+            }
+            if (g_state.invert_y)
+                ay = -ay;
+            look_x = static_cast<std::int16_t>(std::lround(ax * 127.0f));
+            look_y = static_cast<std::int16_t>(std::lround(ay * 127.0f));
         }
-        if (!seen && s_seen_n < 16u) {
-            s_seen_cam_prs[s_seen_n++] = sig;
-            std::fprintf(stderr, "[fg-trace] njSetCamera vb=%u cam=0x%08X pr=0x%08X arena_vb=%u\n",
-                         g_state.vblank_counter, cam, pr, g_state.arena_update_vb);
-        }
+        g_state.cached_look_x = look_x;
+        g_state.cached_look_y = look_y;
     }
 
-    if (cam_lo != (kMainCamAddr & 0x1FFFFFFFu))
-        return false;
+    if (!g_state.has_prev_p1_on) {
+        g_state.prev_p1_on = orig_on;
+        g_state.has_prev_p1_on = true;
+    }
+    const std::uint32_t new_press = active_high ? (new_on & ~g_state.prev_p1_on)
+                                                : (~new_on & g_state.prev_p1_on);
+    const std::uint32_t new_rel   = active_high ? (g_state.prev_p1_on & ~new_on)
+                                                : (new_on & ~g_state.prev_p1_on);
+    g_state.prev_p1_on = new_on;
 
-    // Guard secondary njSetCamera calls on the same vblank so we never double-rotate.
-    if (g_state.orbited_vb == g_state.vblank_counter)
-        return false;
-
-    const bool arena_updated_recently =
-        (g_state.arena_update_vb != 0xFFFFFFFFu) &&
-        (g_state.vblank_counter - g_state.arena_update_vb <= 2u);
-    const bool is_arena_caller =
-        (pr_lo == kCallerArenaInit || pr_lo == kCallerArenaUpdate ||
-         pr_lo == kCallerArenaRender || pr_lo == kCallerArenaRender2) ||
-        (pr_lo == kCallerViewport && arena_updated_recently);
-
-    if (!g_state.twin_stick_camera || !is_arena_caller)
-        return false;
-
-    if (g_state.has_saved_cam)
-        restore_saved_cam(m);
-
-    const bool was_active = (g_state.active_ttl > 0u);
-    g_state.active_ttl = 4u;
-    consume_aim_for_tick(was_active);
-
-    const float yaw = g_state.yaw_offset_rad + g_state.test_yaw_rad;
-    const float pitch = g_state.pitch_offset_rad + g_state.test_pitch_rad;
-    if (std::fabs(yaw) <= 0.001f && std::fabs(pitch) <= 0.001f)
-        return false;
-
-    if (!is_valid_ram_ptr(cam))
-        return false;
-
-    const float px = dreamcomp::read_f32(m, cam + 0x00u);
-    const float py = dreamcomp::read_f32(m, cam + 0x04u);
-    const float pz = dreamcomp::read_f32(m, cam + 0x08u);
-    const float vx = dreamcomp::read_f32(m, cam + 0x0Cu);
-    const float vy = dreamcomp::read_f32(m, cam + 0x10u);
-    const float vz = dreamcomp::read_f32(m, cam + 0x14u);
-    const float vlen = std::sqrt(vx * vx + vy * vy + vz * vz);
-    if (!std::isfinite(vlen) || vlen <= 1e-4f)
-        return false;
-
-    // Save stock NJS_CAMERA fields before applying orbit offset
-    g_state.has_saved_cam = true;
-    g_state.saved_cam_ptr = cam;
-    g_state.saved_pos[0] = px;  g_state.saved_pos[1] = py;  g_state.saved_pos[2] = pz;
-    g_state.saved_vect[0] = vx; g_state.saved_vect[1] = vy; g_state.saved_vect[2] = vz;
-    g_state.saved_roll = static_cast<std::int32_t>(m.read32(cam + 0x18u));
-    g_state.saved_ang  = static_cast<std::int32_t>(m.read32(cam + 0x1Cu));
-
-    const float nx = vx / vlen;
-    const float ny = vy / vlen;
-    const float nz = vz / vlen;
-    const float dist = std::max(kFocusDist, kMinCamDist);
-    const float fx = px + nx * dist;
-    const float fy = py + ny * dist;
-    const float fz = pz + nz * dist;
-
-    // Rotate view direction around world Y by yaw, then apply bounded pitch.
-    const float cy = std::cos(yaw);
-    const float sy = std::sin(yaw);
-    const float rx = nx * cy + nz * sy;
-    const float rz = -nx * sy + nz * cy;
-    const float horiz = std::sqrt(rx * rx + rz * rz);
-    const float base_pitch = std::atan2(ny, horiz);
-    const float new_pitch = std::clamp(base_pitch + pitch, -1.25f, 1.25f);
-    const float cp = std::cos(new_pitch);
-    const float sp = std::sin(new_pitch);
-    const float hscale = (horiz > 1e-4f) ? (cp / horiz) : 1.0f;
-
-    const float ndx = rx * hscale;
-    const float ndy = sp;
-    const float ndz = rz * hscale;
-
-    dreamcomp::write_f32(m, cam + 0x00u, fx - ndx * dist);
-    dreamcomp::write_f32(m, cam + 0x04u, fy - ndy * dist);
-    dreamcomp::write_f32(m, cam + 0x08u, fz - ndz * dist);
-    dreamcomp::write_f32(m, cam + 0x0Cu, ndx * vlen);
-    dreamcomp::write_f32(m, cam + 0x10u, ndy * vlen);
-    dreamcomp::write_f32(m, cam + 0x14u, ndz * vlen);
-
-    g_state.orbited_vb = g_state.vblank_counter;
-    ++g_state.orbit_hits;
-    return false;
+    m.write32(kP1PadAddr + 0x08u, new_on);
+    m.write32(kP1PadAddr + 0x0Cu, ~new_on);
+    m.write32(kP1PadAddr + 0x10u, new_press);
+    m.write32(kP1PadAddr + 0x14u, new_rel);
+    m.write16(kP1PadAddr + 0x1Cu, static_cast<std::uint16_t>(g_state.cached_look_x));
+    m.write16(kP1PadAddr + 0x1Eu, static_cast<std::uint16_t>(g_state.cached_look_y));
 }
 
 // --- Hangar Name Entry (0x8C0A4DC6): default keyboard to English A-Z (+0x28 = 2) when EN ---
@@ -1121,4 +1141,15 @@ DC_HOOK_ENTRY(net_name_entry_draw) {
         m.write32(st + 0x6Cu, 2u);
     }
     return false;
+}
+
+// --- Tarot Knight Card stale-VRAM backdrop skip (docs/re-playtest-fixes.md #2, 0 FPS cost) ---
+// Both hooks have only 2 callers each (level/opponent select -> Tarot Card transition).
+// Skipping them avoids sampling uninitialized guest VRAM without --framebuffer-writeback.
+DC_HOOK_ENTRY(tarot_fb_backdrop) {
+    return true;
+}
+
+DC_HOOK_ENTRY(nj_grab_screen) {
+    return true;
 }
