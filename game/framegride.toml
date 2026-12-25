@@ -57,9 +57,9 @@ extra = [
 "0x8C0DE20E" = "vsync_idle_cb@entry"       # syChain VSYNC callback (increments 0x8C1AAAB8)
 "0x8C0EDCA4" = "nj_set_aspect"             # Hor+ widescreen: caches orig ax/ay, scales 0x8C586290
 "0x8C0EDCBC" = "nj_set_screen"             # Camera zoom: caches orig dist, scales 0x8C58625C
-"0x8C0EA68C" = "nj_set_camera@entry"       # Tags active Arena vblank (no synthetic free-orbit)
+"0x8C0EA68C" = "nj_set_camera"             # entry+exit: tags Arena + scales _nj_screen_.dist for Zoom
 "0x8C01EA74" = "cam_update@entry"          # Arena camera updater (tags active Arena vblank)
-"0x8C0DB7F8" = "pd_unpack"                 # Modern Twin-Stick: LStick->DPad, RStick/Mouse->native look
+"0x8C0DB9B4" = "pd_parse_pad"              # Per-frame Maple parser: LStick->DPad, RStick/Mouse->native look
 "0x8C0A4DC6" = "name_entry_draw@entry"     # Default Hangar Name Entry to A-Z (+0x28=2) when EN
 "0x8C07A5FC" = "net_name_entry_draw@entry" # Default Net Name Entry to A-Z (+0x6C=2) when EN
 "0x8C0A5D96" = "tarot_fb_backdrop@entry"   # Skip stale-VRAM 1024x512 ripple mesh behind Tarot Card

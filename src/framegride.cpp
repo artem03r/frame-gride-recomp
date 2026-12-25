@@ -55,6 +55,10 @@ constexpr float kFocusDist  = 28.0f;
 
 struct PortState {
     bool cam_trace = false;
+    bool pad_trace = false;
+    bool cam_is_arena = false;
+    float test_rstick_x = 0.0f;
+    std::uint32_t pad_hits = 0u;
     bool modem_warned = false;
     bool twin_stick_camera = true;
     bool vertical_camera = false;
@@ -90,8 +94,7 @@ struct PortState {
     std::uint32_t last_ne_vb = 0xFFFFFFFFu;
     std::uint32_t last_net_ne_vb = 0xFFFFFFFFu;
     std::uint32_t last_arena_vb = 0xFFFFFFFFu;
-    std::uint32_t prev_p1_on = 0u;
-    bool has_prev_p1_on = false;
+    std::uint32_t pad_parse_target = 0u;
     std::uint32_t cached_aim_vb = 0xFFFFFFFFu;
     std::int16_t cached_look_x = 0;
     std::int16_t cached_look_y = 0;
@@ -112,11 +115,12 @@ inline bool is_valid_ram_ptr(std::uint32_t addr) noexcept {
 }
 
 float parse_dist_zoom(const std::string& val) {
-    // Verified in njCalcScreen (0x8C0EDC20): screen = (world * dist * ax) / z + cx.
-    if (val == "close") return 1.18f;
-    if (val == "far")   return 0.84f;
-    if (val == "wide")  return 0.72f;
-    return 1.0f;
+    // Verified in njCalcScreen (0x8C0EDC20): larger dist = zoomed in, smaller = zoomed out.
+    // Scaled inside DC_HOOK_EXIT(nj_set_camera) so njSetCamera cannot clobber it.
+    if (val == "close") return 1.25f;
+    if (val == "far")   return 0.80f;
+    if (val == "wide")  return 0.67f;
+    return 1.00f;
 }
 
 bool env_flag(const char* name) {
@@ -378,19 +382,150 @@ void apply_en_ram_strings(dream::Memory& m) {
         {0x8C0C7524u,  4u, ""},
         {0x8C0C37F8u,  4u, "%"},
         {0x8C0CE404u, 12u, "Part No."},
+        // Remaining Net Play / Dial-Up / Lobby / Quick-Chat / VMU strings (docs/re-final-polish.md #5)
+        {0x8C0C1658u,  8u, "OK"},
+        {0x8C0C1D04u,  5u, "Move"},
+        {0x8C0C1610u, 12u, "Server"},
+        {0x8C0C161Cu, 12u, "Notice"},
+        {0x8C0C1638u,  8u, "New"},
+        {0x8C0C1C60u, 41u, "Connect to the online battle server."},
+        {0x8C0C1C89u, 41u, "Change your online battle name."},
+        {0x8C0C1CB2u, 41u, "Change the target server."},
+        {0x8C0C1CDBu, 41u, "Change modem settings."},
+        {0x8C0C1EBCu, 20u, "Tokyo Server"},
+        {0x8C0C21A8u, 13u, "Edit Phone"},
+        {0x8C0C21F0u, 13u, "Cancel Dial"},
+        {0x8C0C2204u, 24u, "s until redial."},
+        {0x8C0C221Cu, 16u, "Start Dial"},
+        {0x8C0C225Cu, 12u, "Disconnect"},
+        {0x8C0C11ECu, 20u, " is dialing..."},
+        {0x8C0C1200u, 16u, " connecting..."},
+        {0x8C0C1210u, 16u, " connected."},
+        {0x8C0C1220u, 52u, "Line busy. The server may be full."},
+        {0x8C0C1254u, 40u, "Check that the phone line is plugged in"},
+        {0x8C0C127Cu, 40u, "and modem settings are correct."},
+        {0x8C0C12A4u, 32u, "No dial tone detected."},
+        {0x8C0C12C4u, 24u, "Check the phone line"},
+        {0x8C0C12DCu, 20u, "connection."},
+        {0x8C0C12F0u, 28u, "No response from server."},
+        {0x8C0C130Cu, 24u, "Check server settings."},
+        {0x8C0C1324u, 24u, "Line disconnected."},
+        {0x8C0C133Cu, 24u, " could not connect."},
+        {0x8C0C1354u, 24u, "Modem not found."},
+        {0x8C0C136Cu, 40u, "Check modem connection."},
+        {0x8C0C1394u, 24u, "No carrier signal."},
+        {0x8C0C13ACu, 32u, "Check modem settings"},
+        {0x8C0C13CCu, 20u, "and try again."},
+        {0x8C0C13E0u, 40u, "Could not connect to Arena server."},
+        {0x8C0C1408u, 28u, "Communication error."},
+        {0x8C0C1424u, 32u, "Please dial again."},
+        {0x8C0C1444u, 36u, "Disconnected due to inactivity."},
+        {0x8C0C1468u, 24u, "Dial canceled."},
+        {0x8C0C1480u, 20u, "Disconnected."},
+        {0x8C0C1494u, 32u, "Could not select game."},
+        {0x8C0C14B4u, 32u, "Could not select Arena."},
+        {0x8C0C14D4u, 32u, "Connecting to Arena server..."},
+        {0x8C0C14F4u, 24u, "Joining Arena..."},
+        {0x8C0C150Cu, 28u, "Selecting Frame Gride..."},
+        {0x8C0C1528u, 24u, "Reconnect failed."},
+        {0x8C0C1540u, 48u, "Cannot dial 3+ times within 3 minutes."},
+        {0x8C0C1570u, 40u, "Wait 3 minutes and dial again."},
+        {0x8C0C1598u, 24u, "Arena is full."},
+        {0x8C0C15B0u, 32u, "Please pick another Arena."},
+        {0x8C0C1744u, 24u, "Frame setup complete."},
+        {0x8C0C175Cu, 28u, "Map select complete."},
+        {0x8C0C1D20u, 61u, "Connect via NTT phone line."},
+        {0x8C0C1E2Cu, 61u, "Select a server."},
+        {0x8C0C1E69u, 61u, "Register a new server phone number."},
+        {0x8C0C1F52u, 62u, "Enter the new server phone number."},
+        {0x8C0C1FFDu, 61u, "Select Tone if you use push-button."},
+        {0x8C0C203Au, 61u, "For rotary/pulse lines,"},
+        {0x8C0C2077u, 61u, "select Pulse."},
+        {0x8C0C20B4u, 61u, "ON automatically redials when the line is busy."},
+        {0x8C0C20F1u, 61u, "Most home lines do not need an outside prefix."},
+        {0x8C0C212Eu, 61u, "If you need an outside dial prefix,"},
+        {0x8C0C216Bu, 61u, "select ON and enter it."},
+        {0x8C0C2240u, 28u, "Select a server."},
+        {0x8C0C2280u, 28u, "Select an Arena."},
+        {0x8C0C2C74u, 12u, "Setting up"},
+        {0x8C0C2C80u, 12u, "Low Equip"},
+        {0x8C0C2C8Cu, 12u, "In Battle"},
+        {0x8C0C2EE0u, 23u, "Select a match."},
+        {0x8C0C2F18u, 12u, "User"},
+        {0x8C0C2F24u, 28u, " was not found."},
+        {0x8C0C2F40u,  8u, " is"},
+        {0x8C0C2F48u, 12u, " in "},
+        {0x8C0C2F70u, 16u, "Frame setup..."},
+        {0x8C0C2F80u, 20u, "Selecting map..."},
+        {0x8C0C2FD4u, 23u, "Sync lost."},
+        {0x8C0C3064u, 12u, "Ready!"},
+        {0x8C0C3070u, 20u, "I am back."},
+        {0x8C0C3084u, 16u, "Stepping out."},
+        {0x8C0C3094u, 20u, "Good game!"},
+        {0x8C0C30A8u, 24u, "Nice to meet you."},
+        {0x8C0C30C0u,  5u, "Go!"},
+        {0x8C0C2CACu, 17u, "Summit Ruins"},
+        {0x8C0C2CBDu, 17u, "Forgotten Temple"},
+        {0x8C0C2CCEu, 17u, "Deep Cavern"},
+        {0x8C0C2CDFu, 17u, "Knight Arena"},
+        {0x8C0C2CF0u, 17u, "Fallen Bridge"},
+        {0x8C0C2D01u, 17u, "Silent Forest"},
+        {0x8C0C2D12u, 17u, "Hidden Ravine"},
+        {0x8C0C2D23u, 17u, "Sunken Castle"},
+        {0x8C0C2D34u, 17u, "Desert of Death"},
+        {0x8C0C2D45u, 17u, "Lost Tower"},
+        {0x8C0C2D56u, 17u, "Big Hollow"},
+        {0x8C0C2D67u, 17u, "Sky Temple"},
+        {0x8C0C2D78u, 17u, "Forsaken Town"},
+        {0x8C0C2D89u, 17u, "Malice Shrine"},
+        {0x8C0C2D9Au, 34u, "Beacon Tower"},
+        {0x8C0CC2E0u, 20u, "NEW FILE"},
+        {0x8C0CDF48u, 24u, "        NET     /"},
+        // Default Net server / arena names (0x8C0D2B44..0x8C0D33EC)
+        {0x8C0D2B44u, 20u, "Tokyo Server"},
+        {0x8C0D2F64u, 20u, "KDD Tokyo Server"},
+        {0x8C0D3380u, 29u, "Main Arena 1"},
+        {0x8C0D33A4u, 29u, "Main Arena 2"},
+        {0x8C0D33C8u, 29u, "Main Arena 3"},
+        {0x8C0D33ECu, 20u, "Main Arena 4"},
     };
     for (const auto& p : kPatches)
         patch_cstr(m, p.addr, p.slot, p.text);
 }
 
+// Lift Net Name Entry (A)/(B)/(Y)/[START] button icon Z literals from -20..-90 (1/w 0.01..0.05)
+// to -1.20f (1/w = 0.8333, strictly behind -1.10f text and >= 0.79f HUD threshold) so hud.cpp
+// squeezes icons identically to text at 16:9/21:9 with zero 3D leak and zero 4:3 change.
+void fix_net_icon_z(dream::Memory& m) {
+    static constexpr std::uint32_t kIconZSlots[] = {
+        0x8C07A6DCu,  // -20.0f
+        0x8C07A7C8u,  // -50.0f
+        0x8C07A7D0u,  // -40.0f
+        0x8C07A7D4u,  // -90.0f
+        0x8C07A91Cu,  // -50.0f
+        0x8C07A920u,  // -40.0f
+        0x8C07AA80u,  // -50.0f
+        0x8C07AA88u,  // -40.0f
+        0x8C07AA8Cu,  // -90.0f
+    };
+    for (std::uint32_t addr : kIconZSlots) {
+        const float cur = dreamcomp::read_f32(m, addr);
+        if (std::isfinite(cur) && cur <= -10.0f && cur >= -100.0f)
+            dreamcomp::write_f32(m, addr, -1.20f);
+    }
+}
+
 void on_port_start(dream::System& sys, dreamcomp::Settings& settings) {
     g_state = PortState{};
     g_state.cam_trace = env_flag("FG_CAM_TRACE");
+    g_state.pad_trace = env_flag("FG_PAD_TRACE");
+    g_state.test_rstick_x = std::clamp(env_float("FG_TEST_RSTICK_X", 0.0f), -1.0f, 1.0f);
     const float env_yaw = env_float("FG_ORBIT_YAW_DEG", env_float("FG_TEST_YAW_DEG", 0.0f));
     const float env_pitch = env_float("FG_ORBIT_PITCH_DEG", 0.0f);
     g_state.test_yaw_rad = env_yaw * kDegToRad;
     g_state.test_pitch_rad = std::clamp(env_pitch * kDegToRad, -0.35f, 0.85f);
     sync_settings(settings);
+    fix_net_icon_z(sys.memory);
     apply_en_ram_strings(sys.memory);
     if (g_state.cam_trace || env_yaw != 0.0f || env_pitch != 0.0f) {
         std::fprintf(stderr,
@@ -414,7 +549,9 @@ void on_port_vblank(dream::System& sys, dreamcomp::Settings& settings) {
     }
     if (g_state.has_orig_aspect)
         reassert_aspect(sys.memory);
-    if (g_state.has_orig_dist)
+    const bool in_arena = (g_state.last_arena_vb != 0xFFFFFFFFu) &&
+                          (g_state.vblank_counter - g_state.last_arena_vb <= 4u);
+    if (g_state.has_orig_dist && in_arena)
         reassert_zoom(sys.memory);
 
     if (g_state.cam_trace && (g_state.vblank_counter % 120u) == 0u && g_state.orbit_hits > 0u) {
@@ -1000,7 +1137,10 @@ DC_HOOK_EXIT(nj_set_screen) {
     if (std::isfinite(raw_d) && raw_d > 1.0f) {
         g_state.orig_dist = raw_d;
         g_state.has_orig_dist = true;
-        dreamcomp::write_f32(m, kNjScreenDistAddr, raw_d * g_state.dist_zoom_scale);
+        const bool in_arena = (g_state.last_arena_vb != 0xFFFFFFFFu) &&
+                              (g_state.vblank_counter - g_state.last_arena_vb <= 4u);
+        if (in_arena)
+            dreamcomp::write_f32(m, kNjScreenDistAddr, raw_d * g_state.dist_zoom_scale);
         if (g_state.cam_trace) {
             std::fprintf(stderr,
                          "[fg-trace] vb=%u njSetScreen orig_dist=%.2f zoom=%.2f -> dist=%.2f "
@@ -1023,8 +1163,9 @@ DC_HOOK_ENTRY(cam_update) {
     return false;
 }
 
-// --- njSetCamera(NJS_CAMERA*) @ 0x8C0EA68C (ENTRY ONLY) ---
-// Synthetic free-orbit removed per playtest overhaul; only tags active Arena vblanks.
+// --- njSetCamera(NJS_CAMERA*) @ 0x8C0EA68C (entry + exit) ---
+// Entry tags active Arena vblanks. Exit scales _nj_screen_.dist (0x8C58625C) because
+// njSetCamera overwrites dist every call at 0x8C0EA8AE..0x8C0EA8B6.
 DC_HOOK_ENTRY(nj_set_camera) {
     const std::uint32_t cam = c.r[4];
     const std::uint32_t pr = c.pr;
@@ -1032,25 +1173,52 @@ DC_HOOK_ENTRY(nj_set_camera) {
     const std::uint32_t pr_lo  = pr & 0x1FFFFFFFu;
     g_state.last_cam_pr = pr;
 
-    if (cam_lo == (kMainCamAddr & 0x1FFFFFFFu) &&
-        (pr_lo == kCallerArenaInit || pr_lo == kCallerArenaUpdate ||
-         pr_lo == kCallerArenaRender || pr_lo == kCallerArenaRender2)) {
+    const bool arena_updated_recently =
+        (g_state.arena_update_vb != 0xFFFFFFFFu) &&
+        (g_state.vblank_counter - g_state.arena_update_vb <= 4u);
+    g_state.cam_is_arena =
+        (cam_lo == (kMainCamAddr & 0x1FFFFFFFu)) &&
+        ((pr_lo == kCallerArenaInit || pr_lo == kCallerArenaUpdate ||
+          pr_lo == kCallerArenaRender || pr_lo == kCallerArenaRender2) ||
+         arena_updated_recently);
+    if (g_state.cam_is_arena)
         g_state.last_arena_vb = g_state.vblank_counter;
+    return false;
+}
+
+DC_HOOK_EXIT(nj_set_camera) {
+    if (!g_state.cam_is_arena)
+        return;
+    const float raw_d = dreamcomp::read_f32(m, kNjScreenDistAddr);
+    if (std::isfinite(raw_d) && raw_d > 1.0f) {
+        g_state.orig_dist = raw_d;
+        g_state.has_orig_dist = true;
+        const float zoomed = raw_d * g_state.dist_zoom_scale;
+        dreamcomp::write_f32(m, kNjScreenDistAddr, zoomed);
+        if (g_state.cam_trace && (g_state.vblank_counter % 120u) == 0u) {
+            std::fprintf(stderr,
+                         "[fg-trace] vb=%u njSetCamera zoom=%s(%.2f) dist %.2f -> %.2f\n",
+                         g_state.vblank_counter, g_state.last_zoom_str.c_str(),
+                         g_state.dist_zoom_scale, raw_d, zoomed);
+        }
     }
-    return false;
 }
 
-// --- Modern Twin-Stick controller swap on pd_unpack (0x8C0DB7F8 @exit) ---
-// Pure 1:1 channel swap on P1 PDS_PERIPHERAL @ 0x8C5853F0:
-//   Left Stick / D-Pad -> guest D-Pad (Move & menus; +0x08 on, +0x0C off, +0x10 press, +0x14 release).
-//   Right Stick / Mouse -> guest native x1/y1 (+0x1C/+0x1E, +/-127, respecting invert_y).
+// --- Modern Twin-Stick controller swap on pd_parse_pad (0x8C0DB9B4, leaf fn) ---
+// Called per-frame by fn_0c0dbbee for each connected Maple pad.
+// Mutates P1 (0x0C5853F0u) ONLY:
+//   Left Stick + D-Pad -> guest D-Pad (+0x08 on; fn_0c0dbbee computes off/press/release natively).
+//   Right Stick + Mouse -> guest native x1/y1 (+0x1C/+0x1E, +/-127, respecting invert_y).
 // Classic mode (twin_stick_camera = false) leaves input completely untouched.
-DC_HOOK_ENTRY(pd_unpack) {
+DC_HOOK_ENTRY(pd_parse_pad) {
+    g_state.pad_parse_target = c.r[4];
     return false;
 }
 
-DC_HOOK_EXIT(pd_unpack) {
+DC_HOOK_EXIT(pd_parse_pad) {
     if (!g_state.twin_stick_camera)
+        return;
+    if ((g_state.pad_parse_target & 0x1FFFFFFFu) != 0x0C5853F0u)
         return;
 
     constexpr std::uint32_t kP1PadAddr = 0x8C5853F0u;
@@ -1065,7 +1233,6 @@ DC_HOOK_EXIT(pd_unpack) {
     const std::int16_t lx = static_cast<std::int16_t>(m.read16(kP1PadAddr + 0x1Cu));
     const std::int16_t ly = static_cast<std::int16_t>(m.read16(kP1PadAddr + 0x1Eu));
 
-    // Left Stick -> D-Pad bits (OR with physical D-Pad so both work seamlessly)
     std::uint32_t dpad_bits = 0u;
     constexpr std::int16_t kDz = 48;
     if (ly <= -kDz) dpad_bits |= kBitUp;
@@ -1075,8 +1242,7 @@ DC_HOOK_EXIT(pd_unpack) {
 
     const std::uint32_t new_on = active_high ? (orig_on | dpad_bits) : (orig_on & ~dpad_bits);
 
-    // Cache consume_aim() once per vblank so multiple pd_unpack calls in the same vblank
-    // still get consistent swapped D-Pad + Right Stick/Mouse look values.
+    // Cache consume_aim() once per vblank so multiple reads stay consistent.
     if (g_state.cached_aim_vb != g_state.vblank_counter) {
         g_state.cached_aim_vb = g_state.vblank_counter;
         std::int16_t look_x = 0;
@@ -1086,7 +1252,7 @@ DC_HOOK_EXIT(pd_unpack) {
             const dream::host::AimInput aim = hc.consume_aim();
             const float sens_norm =
                 static_cast<float>(std::clamp(aim.mouse_sensitivity, 1, 100)) / 100.0f;
-            float ax = std::clamp(aim.rstick_x, -1.0f, 1.0f);
+            float ax = std::clamp(aim.rstick_x + g_state.test_rstick_x, -1.0f, 1.0f);
             float ay = std::clamp(aim.rstick_y, -1.0f, 1.0f);
             if (aim.mouse_aim_active) {
                 const float mscale = 0.04f + sens_norm * 0.14f;
@@ -1097,27 +1263,27 @@ DC_HOOK_EXIT(pd_unpack) {
                 ay = -ay;
             look_x = static_cast<std::int16_t>(std::lround(ax * 127.0f));
             look_y = static_cast<std::int16_t>(std::lround(ay * 127.0f));
+        } else if (g_state.test_rstick_x != 0.0f) {
+            look_x = static_cast<std::int16_t>(std::lround(g_state.test_rstick_x * 127.0f));
         }
         g_state.cached_look_x = look_x;
         g_state.cached_look_y = look_y;
     }
 
-    if (!g_state.has_prev_p1_on) {
-        g_state.prev_p1_on = orig_on;
-        g_state.has_prev_p1_on = true;
-    }
-    const std::uint32_t new_press = active_high ? (new_on & ~g_state.prev_p1_on)
-                                                : (~new_on & g_state.prev_p1_on);
-    const std::uint32_t new_rel   = active_high ? (g_state.prev_p1_on & ~new_on)
-                                                : (new_on & ~g_state.prev_p1_on);
-    g_state.prev_p1_on = new_on;
-
     m.write32(kP1PadAddr + 0x08u, new_on);
-    m.write32(kP1PadAddr + 0x0Cu, ~new_on);
-    m.write32(kP1PadAddr + 0x10u, new_press);
-    m.write32(kP1PadAddr + 0x14u, new_rel);
     m.write16(kP1PadAddr + 0x1Cu, static_cast<std::uint16_t>(g_state.cached_look_x));
     m.write16(kP1PadAddr + 0x1Eu, static_cast<std::uint16_t>(g_state.cached_look_y));
+
+    ++g_state.pad_hits;
+    if (g_state.pad_trace && (g_state.pad_hits == 1u || (g_state.pad_hits % 120u) == 0u)) {
+        std::fprintf(stderr,
+                     "[fg-pad] hits=%u vb=%u lx=%d ly=%d orig_on=0x%08X new_on=0x%08X look=(%d,%d)\n",
+                     g_state.pad_hits, g_state.vblank_counter,
+                     static_cast<int>(lx), static_cast<int>(ly),
+                     orig_on, new_on,
+                     static_cast<int>(g_state.cached_look_x),
+                     static_cast<int>(g_state.cached_look_y));
+    }
 }
 
 // --- Hangar Name Entry (0x8C0A4DC6): default keyboard to English A-Z (+0x28 = 2) when EN ---
