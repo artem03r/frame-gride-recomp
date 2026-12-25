@@ -53,8 +53,44 @@ CHAR_TO_TUPLE["?"] = (0x0D, 0x80, 0x40)
 CHAR_TO_TUPLE["-"] = (0x0D, 0xD0, 0x50)
 
 
-def wrap_english_text(text: str, max_chars: int = 32) -> str:
-    """Word-wrap each explicit line for crisp 16px (0xF0 0xFC 0x10) EN text."""
+# Measured inked (x0, w) in 32x32 cell from M_FONT_B_12.PVR (page 0x0C) & M_FONT_B_13.PVR (0x0D)
+# Used with 0xF0 0xF9 <pullback_px> for true proportional left-bearing + advance kerning.
+LATIN_METRICS: Dict[str, Tuple[int, int]] = {
+    "0": (7, 18), "1": (8, 14), "2": (7, 18), "3": (7, 17), "4": (6, 19),
+    "5": (7, 17), "6": (7, 17), "7": (8, 17), "8": (7, 17), "9": (7, 17),
+    "A": (3, 26), "B": (5, 21), "C": (5, 22), "D": (3, 25), "E": (4, 22),
+    "F": (5, 21), "G": (3, 25), "H": (3, 26), "I": (10, 11), "J": (8, 15),
+    "K": (3, 26), "L": (6, 20), "M": (0, 31), "N": (3, 26), "O": (3, 25),
+    "P": (6, 20), "Q": (3, 25), "R": (4, 24), "S": (6, 20), "T": (4, 23),
+    "U": (2, 26), "V": (3, 26), "W": (0, 32), "X": (3, 25), "Y": (3, 25),
+    "Z": (6, 20),
+    "a": (7, 16), "b": (6, 18), "c": (8, 15), "d": (7, 18), "e": (7, 16),
+    "f": (10, 12), "g": (7, 18), "h": (6, 19), "i": (11, 10), "j": (9, 10),
+    "k": (6, 19), "l": (11, 10), "m": (2, 27), "n": (6, 19), "o": (7, 17),
+    "p": (6, 18), "q": (7, 18), "r": (9, 14), "s": (9, 14), "t": (9, 14),
+    "u": (6, 19), "v": (6, 19), "w": (3, 26), "x": (6, 19), "y": (6, 19),
+    "z": (8, 15),
+    ",": (2, 7), ".": (2, 7), ":": (12, 7), "?": (7, 18), "!": (12, 7),
+    "-": (10, 11),
+}
+
+
+def proportional_kerns(ch: str, font_px: int, track_px: int = 1) -> Tuple[int, int]:
+    """Return (pre_pull, post_pull) in px using 0xF0 0xF9 for natural proportional advance."""
+    x0, w = LATIN_METRICS.get(ch, (4, 24))
+    pre = int(round(x0 * font_px / 32.0))
+    ink = max(2, int(round(w * font_px / 32.0)))
+    desired_adv = ink + track_px
+    # Total advance = -pre + font_px - post == desired_adv
+    post = font_px - pre - desired_adv
+    if post < 0:
+        pre = max(0, pre + post)
+        post = 0
+    return pre, post
+
+
+def wrap_english_text(text: str, max_chars: int = 38) -> str:
+    """Word-wrap each explicit line for proportional EN typesetting."""
     wrapped_lines: List[str] = []
     for raw_line in text.split("\n"):
         if len(raw_line) <= max_chars:
@@ -74,13 +110,14 @@ def wrap_english_text(text: str, max_chars: int = 32) -> str:
 def encode_english_body(
     text: str,
     prefix_ctrls: bytes = b"",
-    max_chars: int = 32,
-    font_px: int = 16,
-    space_px: int = 8,
+    max_chars: int = 38,
+    font_px: int = 20,
+    space_px: int = 6,
 ) -> bytes:
     # Verified in fn_0c0955cc (0x8C09566A..0x8C09571E):
-    #   0xF0 0xFC <px> sets fr14 = <px> (16px fits ~34 chars/640px; 12px fits Knight Cards).
-    #   0xF0 0xF8 <px> advances X by <px> for compact spaces without bloating the buffer.
+    #   0xF0 0xFC <px> sets fr14 = <px>.
+    #   0xF0 0xF9 <px> pulls cursor X left by <px> (zero loader size cap).
+    #   0xF0 0xF8 <px> advances X by <px> for spaces.
     out = bytearray(prefix_ctrls)
     has_fc = len(prefix_ctrls) >= 2 and prefix_ctrls[0] == 0xF0 and prefix_ctrls[1] == 0xFC
     if not has_fc:
@@ -91,7 +128,15 @@ def encode_english_body(
         elif ch == " ":
             out.extend((0xF0, 0xF8, space_px & 0xFF))
         elif ch in CHAR_TO_TUPLE:
-            out.extend(CHAR_TO_TUPLE[ch])
+            if not has_fc:
+                pre, post = proportional_kerns(ch, font_px, track_px=1)
+                if pre > 0:
+                    out.extend((0xF0, 0xF9, pre & 0xFF))
+                out.extend(CHAR_TO_TUPLE[ch])
+                if post > 0:
+                    out.extend((0xF0, 0xF9, post & 0xFF))
+            else:
+                out.extend(CHAR_TO_TUPLE[ch])
         else:
             out.extend((0xF0, 0xF8, space_px & 0xFF))
     out.append(0xFF)
@@ -187,9 +232,9 @@ def rebuild_talk_tdt(orig: bytes, translations: Dict[str, str]) -> Tuple[bytes, 
         keys.append(key_bytes)
         if key_str in translations:
             if key_str.startswith("KNIGHT_CARD_"):
-                bodies.append(encode_english_body(translations[key_str], prefix_ctrls=prefix, max_chars=24, font_px=12, space_px=6))
+                bodies.append(encode_english_body(translations[key_str], prefix_ctrls=prefix, max_chars=28, font_px=15, space_px=5))
             else:
-                bodies.append(encode_english_body(translations[key_str], prefix_ctrls=prefix))
+                bodies.append(encode_english_body(translations[key_str], prefix_ctrls=prefix, max_chars=38, font_px=20, space_px=6))
             replaced += 1
         else:
             bodies.append(orig_body)

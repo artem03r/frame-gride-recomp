@@ -59,3 +59,5 @@ extra = [
 "0x8C0EDCBC" = "nj_set_screen"             # Camera zoom: caches orig dist, scales 0x8C58625C
 "0x8C0EA68C" = "nj_set_camera@entry"       # Twin-Stick/Mouse orbit on g_cameras[0] (0x8C223418)
 "0x8C01EA74" = "cam_update@entry"          # Arena camera updater (tags active Arena vblank)
+"0x8C0A4DC6" = "name_entry_draw@entry"     # Default Hangar Name Entry to A-Z (+0x28=2) when EN
+"0x8C07A5FC" = "net_name_entry_draw@entry" # Default Net Name Entry to A-Z (+0x6C=2) when EN

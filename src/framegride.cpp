@@ -87,6 +87,8 @@ struct PortState {
     std::uint32_t active_ttl = 0u;
     std::uint32_t orbit_hits = 0u;
     std::uint32_t last_cam_pr = 0u;
+    std::uint32_t last_ne_vb = 0xFFFFFFFFu;
+    std::uint32_t last_net_ne_vb = 0xFFFFFFFFu;
 
     bool has_saved_cam = false;
     std::uint32_t saved_cam_ptr = 0u;
@@ -243,7 +245,133 @@ void apply_widescreen(dream::System& sys, float aspect) {
     reassert_aspect(sys.memory);
 }
 
-void on_port_start(dream::System& /*sys*/, dreamcomp::Settings& settings) {
+void patch_cstr(dream::Memory& m, std::uint32_t addr, std::size_t slot_len, const char* text) {
+    if (!text || slot_len == 0)
+        return;
+    const std::size_t len = std::min(std::strlen(text), slot_len - 1u);
+    for (std::size_t i = 0; i < len; ++i)
+        m.write8(addr + static_cast<std::uint32_t>(i), static_cast<std::uint8_t>(text[i]));
+    for (std::size_t i = len; i < slot_len; ++i)
+        m.write8(addr + static_cast<std::uint32_t>(i), 0u);
+}
+
+// Patch verified hardcoded Shift-JIS UI string slots in guest RAM with 1-byte ASCII
+// (draw_sjis_string @ 0x8C0957B0 natively renders ASCII 0x20..0x7E at half-width advance).
+// Strictly gated on !g_state.japanese so language=jp remains 100% original.
+void apply_en_ram_strings(dream::Memory& m) {
+    if (g_state.japanese)
+        return;
+    struct Patch { std::uint32_t addr; std::size_t slot; const char* text; };
+    static constexpr Patch kPatches[] = {
+        // Hangar Name Entry bottom prompts (0x8C0CE484..0x8C0CE4D3)
+        {0x8C0CE484u,  8u, "Select"},
+        {0x8C0CE48Cu,  8u, "Delete"},
+        {0x8C0CE494u, 12u, "ABC / Sym"},
+        {0x8C0CE4A0u,  8u, "Confirm"},
+        {0x8C0CE4A8u,  8u, "Back"},
+        {0x8C0CE4B0u, 12u, "Next Page"},
+        {0x8C0CE4BCu, 12u, "Prev Page"},
+        {0x8C0CE4C8u, 12u, "Kana/Kanji"},
+        // Net Game Name Entry bottom prompts (0x8C0C1660..0x8C0C1FA6)
+        {0x8C0C1660u,  8u, "Cancel"},
+        {0x8C0C1668u, 12u, "ABC / Sym"},
+        {0x8C0C1674u,  8u, "Confirm"},
+        {0x8C0C167Cu, 12u, "Next Page"},
+        {0x8C0C1688u, 12u, "Prev Page"},
+        {0x8C0C1694u,  8u, "Back"},
+        {0x8C0C169Cu, 16u, "Kana/Kanji"},
+        {0x8C0C1F90u, 12u, "Add Char"},
+        {0x8C0C1F9Cu, 11u, "Del Char"},
+        // 15 Arena / Stage names (0x8C0C4AAC..0x8C0C4B97)
+        {0x8C0C4AACu, 16u, "Summit Ruins"},
+        {0x8C0C4ABCu, 20u, "Forgotten Temple"},
+        {0x8C0C4AD0u, 16u, "Deep Cavern"},
+        {0x8C0C4AE0u, 16u, "Knight Arena"},
+        {0x8C0C4AF0u, 16u, "Fallen Bridge"},
+        {0x8C0C4B00u, 16u, "Silent Forest"},
+        {0x8C0C4B10u, 16u, "Hidden Ravine"},
+        {0x8C0C4B20u, 16u, "Sunken Castle"},
+        {0x8C0C4B30u, 16u, "Desert of Death"},
+        {0x8C0C4B40u, 16u, "Lost Tower"},
+        {0x8C0C4B50u, 12u, "Big Hollow"},
+        {0x8C0C4B5Cu, 16u, "Sky Temple"},
+        {0x8C0C4B6Cu, 16u, "Forsaken Town"},
+        {0x8C0C4B7Cu, 16u, "Malice Shrine"},
+        {0x8C0C4B8Cu, 12u, "Beacon Twr"},
+        // Garage / Parts / Stats (0x8C0C7144..0x8C0C7367)
+        {0x8C0C7144u,  8u, "LF Cost"},
+        {0x8C0C7154u, 16u, "Low LF"},
+        {0x8C0C7270u, 12u, "Main Frame"},
+        {0x8C0C727Cu, 12u, "Light Frm"},
+        {0x8C0C7288u, 12u, "Heavy Frm"},
+        {0x8C0C7294u,  8u, "Head"},
+        {0x8C0C729Cu,  8u, "Core"},
+        {0x8C0C72A4u,  8u, "Arms"},
+        {0x8C0C72ACu,  8u, "Legs"},
+        {0x8C0C72B4u,  4u, "Gun"},
+        {0x8C0C72B8u,  4u, "Swd"},
+        {0x8C0C72BCu,  4u, "Can"},
+        {0x8C0C72C0u,  4u, "Shd"},
+        {0x8C0C72C4u,  8u, "Knight"},
+        {0x8C0C72CCu,  8u, "Frame"},
+        {0x8C0C72D4u,  8u, "1P"},
+        {0x8C0C72DCu,  8u, "VS"},
+        {0x8C0C72E4u,  8u, "NET"},
+        {0x8C0C72ECu,  8u, "Total"},
+        {0x8C0C72F4u,  8u, "Equip"},
+        {0x8C0C72FCu, 12u, "Squire"},
+        {0x8C0C7308u, 16u, "Command Pts"},
+        {0x8C0C7318u, 12u, "Total Rank"},
+        {0x8C0C7324u,  4u, "S"},
+        {0x8C0C7328u,  4u, "A"},
+        {0x8C0C732Cu,  4u, "B"},
+        {0x8C0C7330u,  4u, "C"},
+        {0x8C0C7334u,  4u, "D"},
+        {0x8C0C7338u,  4u, "E"},
+        {0x8C0C733Cu,  4u, "F"},
+        {0x8C0C7340u,  4u, "Fir"},
+        {0x8C0C7344u,  4u, "Wtr"},
+        {0x8C0C7348u,  4u, "Ert"},
+        {0x8C0C734Cu,  4u, "Wnd"},
+        {0x8C0C7350u,  8u, "Hover"},
+        {0x8C0C7358u,  8u, "Glide"},
+        {0x8C0C7360u,  8u, "Walk"},
+        // Squire No.
+        {0x8C0CE410u, 16u, "Squire No."},
+        // VMU Save / Load prompts & status (0x8C0CC120..0x8C0CDF47)
+        {0x8C0CC120u, 44u, "Overwrite this save file?"},
+        {0x8C0CC14Cu, 32u, "Create a new save file?"},
+        {0x8C0CC16Cu, 25u, "File saved."},
+        {0x8C0CC18Cu, 32u, "Use this save file?"},
+        {0x8C0CC1ACu, 28u, "File loaded."},
+        {0x8C0CC1C8u,  8u, "A-1"},
+        {0x8C0CC1D0u,  8u, "A-2"},
+        {0x8C0CC1D8u,  8u, "B-1"},
+        {0x8C0CC1E0u,  8u, "B-2"},
+        {0x8C0CC1E8u,  8u, "C-1"},
+        {0x8C0CC1F0u,  8u, "C-2"},
+        {0x8C0CC1F8u,  8u, "D-1"},
+        {0x8C0CC200u,  7u, "D-2"},
+        {0x8C0CC210u, 33u, "Select a memory card."},
+        {0x8C0CC268u, 21u, "Save file corrupted."},
+        {0x8C0CC2ACu, 28u, "Select a save file."},
+        {0x8C0CC2C8u, 12u, "WIN:"},
+        {0x8C0CDE24u, 24u, "FRAME GRIDE"},
+        {0x8C0CDE68u, 28u, "Searching for files..."},
+        {0x8C0CDE84u, 32u, "Do not remove the memory card"},
+        {0x8C0CDEA4u, 32u, "or turn off the power."},
+        {0x8C0CDEC4u, 28u, "Loading file..."},
+        {0x8C0CDEE0u, 27u, "Saving file..."},
+        {0x8C0CDF00u, 12u, "Knight:"},
+        {0x8C0CDF0Cu, 12u, "Frame:"},
+        {0x8C0CDF18u, 24u, "Record: 1P      /"},
+        {0x8C0CDF30u, 24u, "        VS      /"},
+    };
+    for (const auto& p : kPatches)
+        patch_cstr(m, p.addr, p.slot, p.text);
+}
+
+void on_port_start(dream::System& sys, dreamcomp::Settings& settings) {
     g_state = PortState{};
     g_state.cam_trace = env_flag("FG_CAM_TRACE");
     const float env_yaw = env_float("FG_ORBIT_YAW_DEG", env_float("FG_TEST_YAW_DEG", 0.0f));
@@ -251,6 +379,7 @@ void on_port_start(dream::System& /*sys*/, dreamcomp::Settings& settings) {
     g_state.test_yaw_rad = env_yaw * kDegToRad;
     g_state.test_pitch_rad = std::clamp(env_pitch * kDegToRad, -0.35f, 0.85f);
     sync_settings(settings);
+    apply_en_ram_strings(sys.memory);
     if (g_state.cam_trace || env_yaw != 0.0f || env_pitch != 0.0f) {
         std::fprintf(stderr,
                      "[fg-trace] start lang=%s zoom=%s(%.2f) env_yaw=%.1f env_pitch=%.1f\n",
@@ -448,6 +577,61 @@ bool encode_en_char(char ch, std::uint8_t& pg, std::uint8_t& col, std::uint8_t& 
     }
 }
 
+// Measured inked (x0, w) in 32x32 cell from M_FONT_B_12.PVR (page 0x0C) & M_FONT_B_13.PVR (0x0D).
+// Used with 0xF0 0xF9 <pullback_px> for proportional left-bearing + advance kerning.
+void latin_metrics(char ch, int& x0, int& w) noexcept {
+    switch (ch) {
+        case '0': x0=7;  w=18; return;  case '1': x0=8;  w=14; return;
+        case '2': x0=7;  w=18; return;  case '3': x0=7;  w=17; return;
+        case '4': x0=6;  w=19; return;  case '5': x0=7;  w=17; return;
+        case '6': x0=7;  w=17; return;  case '7': x0=8;  w=17; return;
+        case '8': x0=7;  w=17; return;  case '9': x0=7;  w=17; return;
+        case 'A': x0=3;  w=26; return;  case 'B': x0=5;  w=21; return;
+        case 'C': x0=5;  w=22; return;  case 'D': x0=3;  w=25; return;
+        case 'E': x0=4;  w=22; return;  case 'F': x0=5;  w=21; return;
+        case 'G': x0=3;  w=25; return;  case 'H': x0=3;  w=26; return;
+        case 'I': x0=10; w=11; return;  case 'J': x0=8;  w=15; return;
+        case 'K': x0=3;  w=26; return;  case 'L': x0=6;  w=20; return;
+        case 'M': x0=0;  w=31; return;  case 'N': x0=3;  w=26; return;
+        case 'O': x0=3;  w=25; return;  case 'P': x0=6;  w=20; return;
+        case 'Q': x0=3;  w=25; return;  case 'R': x0=4;  w=24; return;
+        case 'S': x0=6;  w=20; return;  case 'T': x0=4;  w=23; return;
+        case 'U': x0=2;  w=26; return;  case 'V': x0=3;  w=26; return;
+        case 'W': x0=0;  w=32; return;  case 'X': x0=3;  w=25; return;
+        case 'Y': x0=3;  w=25; return;  case 'Z': x0=6;  w=20; return;
+        case 'a': x0=7;  w=16; return;  case 'b': x0=6;  w=18; return;
+        case 'c': x0=8;  w=15; return;  case 'd': x0=7;  w=18; return;
+        case 'e': x0=7;  w=16; return;  case 'f': x0=10; w=12; return;
+        case 'g': x0=7;  w=18; return;  case 'h': x0=6;  w=19; return;
+        case 'i': x0=11; w=10; return;  case 'j': x0=9;  w=10; return;
+        case 'k': x0=6;  w=19; return;  case 'l': x0=11; w=10; return;
+        case 'm': x0=2;  w=27; return;  case 'n': x0=6;  w=19; return;
+        case 'o': x0=7;  w=17; return;  case 'p': x0=6;  w=18; return;
+        case 'q': x0=7;  w=18; return;  case 'r': x0=9;  w=14; return;
+        case 's': x0=9;  w=14; return;  case 't': x0=9;  w=14; return;
+        case 'u': x0=6;  w=19; return;  case 'v': x0=6;  w=19; return;
+        case 'w': x0=3;  w=26; return;  case 'x': x0=6;  w=19; return;
+        case 'y': x0=6;  w=19; return;  case 'z': x0=8;  w=15; return;
+        case ',': x0=2;  w=7;  return;  case '.': x0=2;  w=7;  return;
+        case ':': x0=12; w=7;  return;  case '?': x0=7;  w=18; return;
+        case '!': x0=12; w=7;  return;  case '-': x0=10; w=11; return;
+        default:  x0=4;  w=24; return;
+    }
+}
+
+void proportional_kerns(char ch, int font_px, int track_px, int& pre, int& post) noexcept {
+    int x0 = 4, w = 24;
+    latin_metrics(ch, x0, w);
+    pre = static_cast<int>(std::lround(static_cast<float>(x0) * static_cast<float>(font_px) / 32.0f));
+    const int ink = std::max(2, static_cast<int>(std::lround(static_cast<float>(w) * static_cast<float>(font_px) / 32.0f)));
+    const int desired_adv = ink + track_px;
+    post = font_px - pre - desired_adv;
+    if (post < 0) {
+        pre = std::max(0, pre + post);
+        post = 0;
+    }
+}
+
 std::vector<std::uint8_t> encode_en_body(const std::string& text,
                                          const std::uint8_t* prefix, std::size_t prefix_len,
                                          std::size_t max_chars, std::uint8_t font_px,
@@ -472,9 +656,27 @@ std::vector<std::uint8_t> encode_en_body(const std::string& text,
         } else {
             std::uint8_t pg = 0, col = 0, row = 0;
             if (encode_en_char(ch, pg, col, row)) {
-                out.push_back(pg);
-                out.push_back(col);
-                out.push_back(row);
+                if (!has_fc) {
+                    int pre = 0, post = 0;
+                    proportional_kerns(ch, static_cast<int>(font_px), 1, pre, post);
+                    if (pre > 0) {
+                        out.push_back(0xF0u);
+                        out.push_back(0xF9u);
+                        out.push_back(static_cast<std::uint8_t>(pre));
+                    }
+                    out.push_back(pg);
+                    out.push_back(col);
+                    out.push_back(row);
+                    if (post > 0) {
+                        out.push_back(0xF0u);
+                        out.push_back(0xF9u);
+                        out.push_back(static_cast<std::uint8_t>(post));
+                    }
+                } else {
+                    out.push_back(pg);
+                    out.push_back(col);
+                    out.push_back(row);
+                }
             } else {
                 out.push_back(0xF0u);
                 out.push_back(0xF8u);
@@ -546,8 +748,8 @@ bool build_en_talk_tdt(const std::vector<std::uint8_t>& orig, std::vector<std::u
         if (it != dict.end()) {
             const bool is_card = (key.rfind("KNIGHT_CARD_", 0) == 0);
             bodies[i] = encode_en_body(it->second, orig.data() + body_start, prefix_len,
-                                       is_card ? 24u : 32u, is_card ? 12u : 16u,
-                                       is_card ? 6u : 8u);
+                                       is_card ? 28u : 38u, is_card ? 15u : 20u,
+                                       is_card ? 5u : 6u);
             ++replaced_count;
         } else {
             bodies[i].assign(orig.data() + body_start, orig.data() + p);
@@ -682,6 +884,8 @@ const dreamcomp::PortInfo kInfo = [] {
     p.hud.enabled = true;
     p.hud.min_shared = 2;
     p.hud.overlay_z = 1.0f;
+    p.hud.polygons = true;
+    p.hud.polygon_min_z = 0.75f;
     p.hud.full_width = 600.0f;
     p.hud.backdrop_cover = 0.6f;
     p.on_start = &on_port_start;
@@ -892,5 +1096,29 @@ DC_HOOK_ENTRY(nj_set_camera) {
 
     g_state.orbited_vb = g_state.vblank_counter;
     ++g_state.orbit_hits;
+    return false;
+}
+
+// --- Hangar Name Entry (0x8C0A4DC6): default keyboard to English A-Z (+0x28 = 2) when EN ---
+DC_HOOK_ENTRY(name_entry_draw) {
+    const std::uint32_t st = c.r[4];
+    const bool fresh_open = (g_state.last_ne_vb == 0xFFFFFFFFu) ||
+                            (g_state.vblank_counter - g_state.last_ne_vb > 10u);
+    g_state.last_ne_vb = g_state.vblank_counter;
+    if (fresh_open && !g_state.japanese && is_valid_ram_ptr(st) && m.read32(st + 0x28u) == 0u) {
+        m.write32(st + 0x28u, 2u);
+    }
+    return false;
+}
+
+// --- Net Game Name Entry (0x8C07A5FC): default keyboard to English A-Z (+0x6C = 2) when EN ---
+DC_HOOK_ENTRY(net_name_entry_draw) {
+    const std::uint32_t st = c.r[4];
+    const bool fresh_open = (g_state.last_net_ne_vb == 0xFFFFFFFFu) ||
+                            (g_state.vblank_counter - g_state.last_net_ne_vb > 10u);
+    g_state.last_net_ne_vb = g_state.vblank_counter;
+    if (fresh_open && !g_state.japanese && is_valid_ram_ptr(st) && m.read32(st + 0x6Cu) == 0u) {
+        m.write32(st + 0x6Cu, 2u);
+    }
     return false;
 }

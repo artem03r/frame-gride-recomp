@@ -12,7 +12,7 @@ struct EnTalkEntry {
     const char* text;
 };
 
-inline constexpr const char* kEnTalkStamp = "388:5b82a3c92f146776";
+inline constexpr const char* kEnTalkStamp = "388:5b82a3c92f146776:pk1";
 inline constexpr EnTalkEntry kEnTalkTable[] = {
     {"ARM_H_INFO_00", "Fiend-winged arms with\noverwhelming strike force."},
     {"ARM_H_INFO_01", "Brings out steady heavy\nperformance in combat."},

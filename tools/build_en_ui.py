@@ -28,6 +28,8 @@ HASH_NAMES = {
     "MAPNAME01":    "512x512_vq4444_4e6259ee90e33348.png",
     "BATTLE00":     "512x512_vq4444_26d48fdf4ce2e362.png",
     "BATTLE01":     "512x512_vq4444_fc4a12611145758e.png",
+    "OPEN":         "512x512_vq565_7d15609fd9617ed3.png",
+    "END":          "512x512_vq565_11aae8127fb1200e.png",
 }
 
 FONT_PATHS = {
@@ -500,6 +502,47 @@ def build_battle01() -> Image.Image:
     return im
 
 
+def build_trial_open() -> Image.Image:
+    im = Image.new("RGBA", (512, 512), (4, 5, 8, 255))
+    d = ImageDraw.Draw(im)
+    lines = [
+        (140, "This software is a trial version."),
+        (170, "Unexpected behavior or bugs may occur;"),
+        (200, "please note that no support is provided."),
+        (246, "Online network play is not supported"),
+        (276, "in this version."),
+    ]
+    for y, txt in lines:
+        draw_fitted_text(
+            d, (16, y, 496, y + 28), txt,
+            style="serif_bold",
+            fill=(236, 236, 232, 255),
+            stroke_fill=(0, 0, 0, 255),
+            stroke_w=2,
+            start_size=21,
+            align="center",
+            pad_x=4,
+        )
+    return im
+
+
+def build_trial_end() -> Image.Image:
+    im = Image.new("RGBA", (512, 512), (4, 5, 8, 255))
+    d = ImageDraw.Draw(im)
+    for y, txt in ((156, "Please enjoy the rest in"), (206, "the full retail version.")):
+        draw_fitted_text(
+            d, (24, y, 488, y + 42), txt,
+            style="serif_bold",
+            fill=(242, 240, 234, 255),
+            stroke_fill=(0, 0, 0, 255),
+            stroke_w=2,
+            start_size=30,
+            align="center",
+            pad_x=4,
+        )
+    return im
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Build clean-room English UI texture pack for Frame Gride")
     ap.add_argument("--out", required=True, help="Output directory for hashed PNG files")
@@ -543,6 +586,8 @@ def main() -> None:
         "MAPNAME01": build_mapname01,
         "BATTLE00": build_battle00,
         "BATTLE01": build_battle01,
+        "OPEN": build_trial_open,
+        "END": build_trial_end,
     }
 
     for stem, fn in builders.items():
