@@ -7,18 +7,27 @@
 // Verified addresses: docs/re-phase00.md, re-phase02-cam.md, re-phase02f-modem-cam.md,
 // re-phase02k-camera-final.md.
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <string>
+#include <unordered_map>
+#include <vector>
 
 #include "dream/render/input.h"
+#include "dream/runtime/gdrom/disc.h"
 #include "dream/runtime/host_ext.h"
 #include "dream/runtime/system.h"
 #include "dreamcomp/hook.h"
 #include "dreamcomp/port.h"
 #include "dreamcomp/settings.h"
+#include "en_talk_table.h"
 
 namespace {
 
@@ -279,6 +288,382 @@ void on_port_vblank(dream::System& sys, dreamcomp::Settings& settings) {
     }
 }
 
+// --- Built-in clean-room English / Japanese (Original) auto-switcher ---
+inline std::uint32_t read_le32(const std::uint8_t* p) noexcept {
+    return static_cast<std::uint32_t>(p[0]) | (static_cast<std::uint32_t>(p[1]) << 8) |
+           (static_cast<std::uint32_t>(p[2]) << 16) | (static_cast<std::uint32_t>(p[3]) << 24);
+}
+
+inline void write_le32(std::uint8_t* p, std::uint32_t v) noexcept {
+    p[0] = static_cast<std::uint8_t>(v & 0xFFu);
+    p[1] = static_cast<std::uint8_t>((v >> 8) & 0xFFu);
+    p[2] = static_cast<std::uint8_t>((v >> 16) & 0xFFu);
+    p[3] = static_cast<std::uint8_t>((v >> 24) & 0xFFu);
+}
+
+bool read_iso_file(dream::gdrom::Disc& disc, const std::string& target_upper,
+                   std::vector<std::uint8_t>& out) {
+    const dream::gdrom::Track* hd = disc.hd_track();
+    if (!hd)
+        return false;
+    const std::int64_t base_lba = static_cast<std::int64_t>(hd->lba);
+    std::uint8_t pvd[2048]{};
+    bool have_pvd = false;
+    for (std::int64_t cand : {base_lba + 16, std::int64_t{45016}, std::int64_t{45166}, std::int64_t{16}}) {
+        if (cand >= 0 && disc.read_user(static_cast<std::uint32_t>(cand), pvd) &&
+            pvd[0] == 1 && std::memcmp(pvd + 1, "CD001", 5) == 0) {
+            have_pvd = true;
+            break;
+        }
+    }
+    if (!have_pvd)
+        return false;
+
+    const std::uint32_t root_lba = read_le32(pvd + 156 + 2);
+    const std::uint32_t root_size = read_le32(pvd + 156 + 10);
+    const std::int64_t lba_offset =
+        (root_lba >= 45150u) ? -150 : ((root_lba >= 45000u) ? 0 : base_lba);
+
+    auto read_span = [&](std::uint32_t lba, std::uint32_t size, std::vector<std::uint8_t>& dst) -> bool {
+        const std::uint32_t secs = (size + 2047u) / 2048u;
+        dst.resize(static_cast<std::size_t>(secs) * 2048u);
+        for (std::uint32_t i = 0; i < secs; ++i) {
+            const std::int64_t phys = static_cast<std::int64_t>(lba) + lba_offset + static_cast<std::int64_t>(i);
+            if (phys < 0 || !disc.read_user(static_cast<std::uint32_t>(phys), dst.data() + i * 2048u))
+                return false;
+        }
+        dst.resize(size);
+        return true;
+    };
+
+    auto walk = [&](auto&& self, std::uint32_t dir_lba, std::uint32_t dir_size,
+                    const std::string& prefix, int depth) -> bool {
+        if (depth > 4)
+            return false;
+        std::vector<std::uint8_t> raw;
+        if (!read_span(dir_lba, dir_size, raw))
+            return false;
+        std::size_t pos = 0;
+        while (pos < raw.size()) {
+            const std::uint8_t rl = raw[pos];
+            if (rl == 0) {
+                pos = ((pos / 2048u) + 1u) * 2048u;
+                continue;
+            }
+            if (pos + rl > raw.size() || rl < 34)
+                break;
+            const std::uint32_t ext = read_le32(raw.data() + pos + 2);
+            const std::uint32_t sz = read_le32(raw.data() + pos + 10);
+            const std::uint8_t fl = raw[pos + 25];
+            const std::uint8_t nl = raw[pos + 32];
+            const std::uint8_t* nb = raw.data() + pos + 33;
+            pos += rl;
+            if (nl == 1 && (nb[0] == 0x00 || nb[0] == 0x01))
+                continue;
+            std::string name(reinterpret_cast<const char*>(nb), nl);
+            const auto semi = name.find(';');
+            if (semi != std::string::npos)
+                name.resize(semi);
+            for (char& ch : name)
+                ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+            const std::string rel = prefix.empty() ? name : (prefix + "/" + name);
+            if (fl & 0x02u) {
+                if (target_upper.rfind(rel + "/", 0) == 0 && self(self, ext, sz, rel, depth + 1))
+                    return true;
+            } else if (rel == target_upper) {
+                return read_span(ext, sz, out);
+            }
+        }
+        return false;
+    };
+
+    return walk(walk, root_lba, root_size, "", 0);
+}
+
+std::string wrap_en_text(const std::string& text, std::size_t max_chars) {
+    std::string out;
+    std::size_t line_start = 0;
+    while (line_start <= text.size()) {
+        std::size_t nl = text.find('\n', line_start);
+        const std::string raw = (nl == std::string::npos)
+                                    ? text.substr(line_start)
+                                    : text.substr(line_start, nl - line_start);
+        if (raw.size() <= max_chars) {
+            out += raw;
+        } else {
+            std::string cur;
+            std::size_t pos = 0;
+            while (pos < raw.size()) {
+                while (pos < raw.size() && raw[pos] == ' ')
+                    ++pos;
+                if (pos >= raw.size())
+                    break;
+                std::size_t end = raw.find(' ', pos);
+                if (end == std::string::npos)
+                    end = raw.size();
+                const std::string word = raw.substr(pos, end - pos);
+                pos = end;
+                if (cur.empty()) {
+                    cur = word;
+                } else if (cur.size() + 1 + word.size() <= max_chars) {
+                    cur.push_back(' ');
+                    cur += word;
+                } else {
+                    out += cur;
+                    out.push_back('\n');
+                    cur = word;
+                }
+            }
+            out += cur;
+        }
+        if (nl == std::string::npos)
+            break;
+        out.push_back('\n');
+        line_start = nl + 1;
+    }
+    return out;
+}
+
+bool encode_en_char(char ch, std::uint8_t& pg, std::uint8_t& col, std::uint8_t& row) noexcept {
+    static constexpr const char kFont12[] =
+        "0123456789ABCDEF"
+        "GHIJKLMNOPQRSTUV"
+        "WXYZabcdefghijkl"
+        "mnopqrstuvwxyz";
+    const char* hit = std::strchr(kFont12, ch);
+    if (hit && ch != '\0') {
+        const std::size_t idx = static_cast<std::size_t>(hit - kFont12);
+        pg = 0x0Cu;
+        col = static_cast<std::uint8_t>((idx % 16u) << 4);
+        row = static_cast<std::uint8_t>((idx / 16u) << 4);
+        return true;
+    }
+    switch (ch) {
+    case ',': pg = 0x0Du; col = 0x30u; row = 0x40u; return true;
+    case '.': pg = 0x0Du; col = 0x40u; row = 0x40u; return true;
+    case ':': pg = 0x0Du; col = 0x60u; row = 0x40u; return true;
+    case '?': pg = 0x0Du; col = 0x80u; row = 0x40u; return true;
+    case '-': pg = 0x0Du; col = 0xD0u; row = 0x50u; return true;
+    default:  return false;
+    }
+}
+
+std::vector<std::uint8_t> encode_en_body(const std::string& text,
+                                         const std::uint8_t* prefix, std::size_t prefix_len,
+                                         std::size_t max_chars, std::uint8_t font_px,
+                                         std::uint8_t space_px) {
+    std::vector<std::uint8_t> out;
+    out.insert(out.end(), prefix, prefix + prefix_len);
+    const bool has_fc = (prefix_len >= 2 && prefix[0] == 0xF0u && prefix[1] == 0xFCu);
+    if (!has_fc) {
+        out.push_back(0xF0u);
+        out.push_back(0xFCu);
+        out.push_back(font_px);
+    }
+    const std::string wrapped = wrap_en_text(text, max_chars);
+    for (char ch : wrapped) {
+        if (ch == '\n') {
+            out.push_back(0xF0u);
+            out.push_back(0xFEu);
+        } else if (ch == ' ') {
+            out.push_back(0xF0u);
+            out.push_back(0xF8u);
+            out.push_back(space_px);
+        } else {
+            std::uint8_t pg = 0, col = 0, row = 0;
+            if (encode_en_char(ch, pg, col, row)) {
+                out.push_back(pg);
+                out.push_back(col);
+                out.push_back(row);
+            } else {
+                out.push_back(0xF0u);
+                out.push_back(0xF8u);
+                out.push_back(space_px);
+            }
+        }
+    }
+    out.push_back(0xFFu);
+    return out;
+}
+
+bool build_en_talk_tdt(const std::vector<std::uint8_t>& orig, std::vector<std::uint8_t>& out,
+                       std::size_t& replaced_count) {
+    if (orig.size() < 16 || std::memcmp(orig.data(), "TXTCONV ", 8) != 0)
+        return false;
+    const std::uint32_t first_off = read_le32(orig.data() + 12);
+    if (first_off < 8 || ((first_off - 8u) % 8u) != 0 || first_off > orig.size())
+        return false;
+    const std::size_t count = (first_off - 8u) / 8u;
+
+    std::unordered_map<std::string, const char*> dict;
+    dict.reserve(fg_loc::kEnTalkTableCount);
+    for (std::size_t i = 0; i < fg_loc::kEnTalkTableCount; ++i)
+        dict.emplace(fg_loc::kEnTalkTable[i].key, fg_loc::kEnTalkTable[i].text);
+
+    std::vector<std::uint32_t> ids(count);
+    std::vector<std::string> keys(count);
+    std::vector<std::vector<std::uint8_t>> bodies(count);
+    replaced_count = 0;
+
+    for (std::size_t i = 0; i < count; ++i) {
+        const std::uint32_t eid = read_le32(orig.data() + 8 + i * 8);
+        const std::uint32_t off = read_le32(orig.data() + 12 + i * 8);
+        if (off >= orig.size())
+            return false;
+        std::size_t key_end = off;
+        while (key_end < orig.size() && orig[key_end] != 0)
+            ++key_end;
+        if (key_end >= orig.size())
+            return false;
+        std::string key(reinterpret_cast<const char*>(orig.data() + off), key_end - off);
+        const std::size_t body_start = key_end + 1;
+        std::size_t p = body_start;
+        while (p < orig.size()) {
+            const std::uint8_t b0 = orig[p];
+            if (b0 == 0xFFu) {
+                ++p;
+                break;
+            }
+            if (b0 == 0xF0u && p + 1 < orig.size()) {
+                const std::uint8_t op = orig[p + 1];
+                p += (op == 0xFEu) ? 2u : 3u;
+            } else {
+                p += 3u;
+            }
+        }
+        if (p > orig.size())
+            p = orig.size();
+        const std::size_t body_len = p - body_start;
+        std::size_t prefix_len = 0;
+        if (body_len >= 3 && orig[body_start] == 0xF0u &&
+            (orig[body_start + 1] == 0xFAu || orig[body_start + 1] == 0xFCu ||
+             orig[body_start + 1] == 0xF8u)) {
+            prefix_len = 3;
+        }
+        ids[i] = eid;
+        keys[i] = key;
+        auto it = dict.find(key);
+        if (it != dict.end()) {
+            const bool is_card = (key.rfind("KNIGHT_CARD_", 0) == 0);
+            bodies[i] = encode_en_body(it->second, orig.data() + body_start, prefix_len,
+                                       is_card ? 24u : 32u, is_card ? 12u : 16u,
+                                       is_card ? 6u : 8u);
+            ++replaced_count;
+        } else {
+            bodies[i].assign(orig.data() + body_start, orig.data() + p);
+        }
+    }
+
+    out.assign(8 + count * 8, 0);
+    std::memcpy(out.data(), "TXTCONV ", 8);
+    for (std::size_t i = 0; i < count; ++i) {
+        const std::uint32_t off = static_cast<std::uint32_t>(out.size());
+        write_le32(out.data() + 8 + i * 8, ids[i]);
+        write_le32(out.data() + 12 + i * 8, off);
+        out.insert(out.end(), keys[i].begin(), keys[i].end());
+        out.push_back(0x00u);
+        out.insert(out.end(), bodies[i].begin(), bodies[i].end());
+    }
+    return true;
+}
+
+bool has_cli_flag(const std::vector<std::string>& args, const char* flag) {
+    return std::find(args.begin(), args.end(), flag) != args.end();
+}
+
+std::string cli_flag_value(const std::vector<std::string>& args, const char* flag) {
+    for (std::size_t i = 1; i + 1 < args.size(); ++i)
+        if (args[i] == flag)
+            return args[i + 1];
+    return {};
+}
+
+void on_port_adjust_args(std::vector<std::string>& args, dreamcomp::Settings& settings,
+                         const std::filesystem::path& config_dir,
+                         const std::filesystem::path& exe_dir) {
+    const std::string lang = settings.get("language", "en");
+    if (lang == "jp" || lang == "ja" || lang == "japanese")
+        return;
+
+    // 1. Auto-attach clean-room English UI texture replacements (user --texture-pack always wins).
+    if (!has_cli_flag(args, "--texture-pack")) {
+        const std::string user_pack = settings.get("texture_pack");
+        const bool disabled = (user_pack == "off" || user_pack == "none" || user_pack == "false");
+        if (!disabled) {
+            std::error_code ec;
+            for (const auto& cand : {exe_dir / "translations" / "en_ui",
+                                     exe_dir.parent_path() / "translations" / "en_ui"}) {
+                if (std::filesystem::is_directory(cand, ec)) {
+                    args.push_back("--texture-pack");
+                    args.push_back(cand.string());
+                    break;
+                }
+            }
+        }
+    }
+
+    // 2. Auto-synthesize English MENU/TALK.TDT from the owner's own --disc into <config_dir>/_en_cache.
+    //    Appended AFTER any user --mod flags so custom mods in {data}/mods/ always take priority.
+    const std::string disc_path = cli_flag_value(args, "--disc");
+    if (disc_path.empty())
+        return;
+    std::error_code ec;
+    if (!std::filesystem::exists(disc_path, ec))
+        return;
+
+    const auto cache_root = config_dir / "_en_cache";
+    const auto out_tdt = cache_root / "MENU" / "TALK.TDT";
+    const auto stamp_path = cache_root / "stamp.txt";
+    const std::string want_stamp = std::string(fg_loc::kEnTalkStamp) + "|" + disc_path;
+
+    if (std::filesystem::is_regular_file(out_tdt, ec) &&
+        std::filesystem::is_regular_file(stamp_path, ec)) {
+        std::ifstream sf(stamp_path, std::ios::binary);
+        std::string have_stamp;
+        std::getline(sf, have_stamp);
+        if (have_stamp == want_stamp) {
+            args.push_back("--mod");
+            args.push_back(cache_root.string());
+            return;
+        }
+    }
+
+    std::string err;
+    auto disc = dream::gdrom::open_disc(disc_path, err);
+    if (!disc) {
+        std::fprintf(stderr, "[framegride] en-loc: could not open disc (%s)\n", err.c_str());
+        return;
+    }
+    std::vector<std::uint8_t> raw_tdt;
+    if (!read_iso_file(*disc, "MENU/TALK.TDT", raw_tdt)) {
+        std::fprintf(stderr, "[framegride] en-loc: MENU/TALK.TDT not found on disc\n");
+        return;
+    }
+    std::vector<std::uint8_t> en_tdt;
+    std::size_t replaced = 0;
+    if (!build_en_talk_tdt(raw_tdt, en_tdt, replaced)) {
+        std::fprintf(stderr, "[framegride] en-loc: failed to rebuild MENU/TALK.TDT\n");
+        return;
+    }
+    std::filesystem::create_directories(out_tdt.parent_path(), ec);
+    {
+        std::ofstream of(out_tdt, std::ios::binary | std::ios::trunc);
+        if (!of.write(reinterpret_cast<const char*>(en_tdt.data()),
+                      static_cast<std::streamsize>(en_tdt.size()))) {
+            std::fprintf(stderr, "[framegride] en-loc: failed to write %s\n", out_tdt.string().c_str());
+            return;
+        }
+    }
+    {
+        std::ofstream sf(stamp_path, std::ios::binary | std::ios::trunc);
+        sf << want_stamp << '\n';
+    }
+    std::fprintf(stderr, "[framegride] en-loc: built English MENU/TALK.TDT (%zu/%zu entries, %zu B)\n",
+                 replaced, fg_loc::kEnTalkTableCount, en_tdt.size());
+    args.push_back("--mod");
+    args.push_back(cache_root.string());
+}
+
 const dreamcomp::PortInfo kInfo = [] {
     dreamcomp::PortInfo p;
     p.id = "framegride";
@@ -289,6 +674,7 @@ const dreamcomp::PortInfo kInfo = [] {
     p.independent_aim = true;
     p.vertical_camera_option = true;
     p.camera_zoom = true;
+    p.language_option = true;
     p.default_fps = "60";
     p.widescreen = &apply_widescreen;
     p.widescreen_anamorphic = true;
@@ -300,6 +686,7 @@ const dreamcomp::PortInfo kInfo = [] {
     p.hud.backdrop_cover = 0.6f;
     p.on_start = &on_port_start;
     p.on_vblank = &on_port_vblank;
+    p.on_adjust_args = &on_port_adjust_args;
     return p;
 }();
 

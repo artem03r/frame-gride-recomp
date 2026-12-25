@@ -153,7 +153,7 @@
     {
       "id": "language",
       "label": "Language",
-      "help": "Toggle between English and original Japanese text (pending Phase 00 RE verification).",
+      "help": "English applies the built-in clean-room English translation (menus, UI plates, and text). Japanese (Original) uses the untouched Japanese text and UI from your disc. Custom mods/textures always take priority.",
       "group": "General",
       "choices": [
         { "label": "English", "set": { "language": "en" } },

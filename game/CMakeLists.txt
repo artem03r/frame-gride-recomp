@@ -17,3 +17,12 @@ if(IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/launcher")
 endif()
 
 dreamcomp_add_port(framegride ${_fg_port_args})
+
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND AND EXISTS "${PROJECT_SOURCE_DIR}/tools/build_en_ui.py")
+  add_custom_command(TARGET framegride_boot POST_BUILD
+    COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/build_en_ui.py"
+            --out "$<TARGET_FILE_DIR:framegride_boot>/translations/en_ui"
+    COMMENT "Generating clean-room English UI texture replacements"
+  )
+endif()
