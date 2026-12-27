@@ -1,0 +1,22 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Frame Gride",
+  "wikidata": "Q16267663",
+  "system": "Dreamcast",
+  "type": "recomp",
+  "project": "Frame Gride: Recompiled",
+  "status": "released",
+  "targets": ["Windows"],
+  "toolchain": "dreamcomp",
+  "original": {
+    "region": "Japan",
+    "revision": "V4.000",
+    "serial": "T34201M"
+  },
+  "maintainers": [
+    { "name": "artem03r", "link": "https://github.com/artem03r" }
+  ],
+  "launchers": [
+    { "path": "recomplauncher.json" }
+  ]
+}
