@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(framegride_recomp VERSION 0.1.0 LANGUAGES C CXX)
+project(framegride_recomp VERSION 0.2.0 LANGUAGES C CXX)
 
 # Frame Gride (Dreamcast, Japan - FromSoftware) as a native PC port, built with dreamcomp.
 # dreamcomp is the `dreamcomp/` submodule; a local checkout elsewhere can be used instead with
