@@ -2,13 +2,13 @@
 
 [![Get it on RecompLauncher](docs/screenshots/recomplauncher-badge.svg)](https://recomplauncher.com/)
 
-A native Windows x64 PC port of FromSoftware's Dreamcast mech-duel classic: build and battle custom knights with a built-in clean-room English/Japanese toggle right out of the box, true Hor+ widescreen up to 21:9, high-resolution Vulkan rendering with per-pixel translucency, modern twin-stick and mouse camera controls, and live camera zoom presets.
+A native Windows x64 PC port of FromSoftware's Dreamcast mech-duel classic: build and battle custom knights with a built-in clean-room English/Japanese toggle right out of the box, true Hor+ widescreen up to 21:9, high-resolution Vulkan rendering with per-pixel translucency and opt-in SMAA/SSAO/HD UI upscaling, modern twin-stick and mouse camera controls, and live camera zoom presets.
 
 | | |
 | --- | --- |
 | ![Title screen](docs/screenshots/title.jpg) | ![English hangar menu in 16:9 widescreen](docs/screenshots/hangar-en-16x9.jpg) |
 | ![Arena combat in 16:9 widescreen](docs/screenshots/arena-16x9.jpg) | ![True 21:9 ultrawide arena battle](docs/screenshots/arena-21x9.jpg) |
-| ![English story dialogue with proportional kerning](docs/screenshots/story-en.jpg) | |
+| ![English story dialogue with proportional kerning](docs/screenshots/story-en.jpg) | ![Graphics tab with 6-tab bar and opt-in SMAA, SSAO, and HD UI upscaling](docs/screenshots/graphics-enhancements.jpg) |
 
 > [!IMPORTANT]
 > **No copyrighted game data is included in this repository or its releases.**
@@ -22,7 +22,9 @@ A native Windows x64 PC port of FromSoftware's Dreamcast mech-duel classic: buil
 - **High-resolution Vulkan rendering** — Scale internal resolution from `1x` (480p) up to `8x` (3840p) with hardware-accelerated PowerVR2 rendering and a clamped 128M OIT node pool for clean translucent effects.
 - **Modern twin-stick & mouse camera** — Move and navigate menus with Left Stick / D-Pad while using Right Stick / Mouse for native look-around and quick-look (respecting Invert Y), or toggle back to **Classic (Dreamcast)** layout.
 - **Camera zoom presets** — Pick **Close** (`0.72x`), **Default** (`1.00x`), **Far** (`1.32x`), or **Wide** (`1.65x`) in settings.
-- **Crisp native pacing default** — Defaults to `60 FPS` (native guest pacing with no forced blending), plus optional **Auto** and **120 FPS** output modes.
+- **Opt-in Graphics enhancements (default Off)** — Enable **SMAA 1x** anti-aliasing, depth-based **SSAO**, and clean-room **HD UI texture upscaling** live from the compact **Graphics** tab without changing stock rendering by default.
+- **Crisp native pacing** — Runs at the original Dreamcast cadence with no forced frame blending, plus selectable **Match display** or **Exact 59.94 Hz** frame timing.
+- **RetroAchievements (Casual / Softcore mode, built in)** — The shared `dreamcomp` UI/runtime is included (off by default, zero network traffic when disabled, token-only sign-in, non-blocking unlock toasts) and ready once a matching `T34201M` V4.000 set/hash is linked on RetroAchievements.
 - **Clean offline modem fail-out** — Selecting `NET GAME` fails out cleanly instead of hanging or crashing on missing DreamPassport / modem hardware.
 - **Built-in launcher, overlay & VMU saves** — Configure graphics, language, controls, and sound from the desktop launcher or live inside the game (`F1` / `Esc` / `Select`), with automatic VMU persistence.
 
@@ -30,7 +32,7 @@ A native Windows x64 PC port of FromSoftware's Dreamcast mech-duel classic: buil
 
 ### Option 1: RecompLauncher (Recommended)
 
-Install and manage updates automatically through [RecompLauncher](https://recomplauncher.com/). The repository includes a verified [recomplauncher.json](recomplauncher.json) manifest — point it at your Japan `T34201M` disc image and press Play.
+Install and manage updates automatically through [RecompLauncher](https://recomplauncher.com/). The repository includes a verified [recomplauncher.json](recomplauncher.json) manifest configured to launch straight into the game (`"opens": "game"`) — point it at your Japan `T34201M` disc image and press Play.
 
 ### Option 2: Standalone release
 
@@ -51,7 +53,7 @@ When launched through RecompLauncher, settings and saves stay inside the launche
 
 | Input | Action |
 | --- | --- |
-| `F1` / `Esc` / Gamepad `Select` | Open the in-game Options Menu (`General`, `Controls`, `Graphics`, `Sound`) |
+| `F1` / `Esc` / Gamepad `Select` | Open the in-game Options Menu (`General`, `Controls`, `Graphics`, `Sound`, `Mods`, `Achievements`) |
 | `Alt+M` | Toggle mouse capture in game when **Mouse aim** is enabled |
 | `Alt+Enter` | Toggle borderless fullscreen |
 | `F2` / `F3` | Open the in-game HUD anchor editor (`F2` outlines, `F3` list) |
@@ -108,7 +110,7 @@ This repository enforces strict clean-room hygiene via `.gitignore` and a local 
 
 ## Credits and license
 
-Built on [dreamcomp](https://github.com/artem03r/dreamcomp) and the Dreamcast static recompilation ecosystem. Thanks to upstream contributors and testers for bug reports and gameplay feedback.
+Built on [dreamcomp](https://github.com/artem03r/dreamcomp) and the Dreamcast static recompilation ecosystem. Thanks to upstream contributors and testers for bug reports and gameplay feedback. RetroAchievements support powered by RetroAchievements (`retroachievements.org`) via `elripalda/RecompAchievements` and `rcheevos`.
 
 AI-assisted coding tools were used during development. The project uses automated soak sweeps, audio analysis, unit tests, and gameplay captures to verify behavior.
 
